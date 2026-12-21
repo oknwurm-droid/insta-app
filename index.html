@@ -58,12 +58,11 @@ async function upload(bucket,file){
 
 function setup(){const p=profile||{};app.innerHTML=`<header><h1>プロフィール設定</h1></header>
 <p><b>@${esc(me.email.split('@')[0])}</b></p><br>
-<input id="dn" placeholder="表示名" maxlength="30" value="${esc(p.display_name)}">
-<textarea id="bio" placeholder="自己紹介" maxlength="150">${esc(p.bio)}</textarea>
+<input id="dn" placeholder="名前（任意）" maxlength="30" value="${esc(p.display_name)}">
+<textarea id="bio" placeholder="自己紹介（任意）" maxlength="150">${esc(p.bio)}</textarea>
 <label class="sub">アイコン画像<input id="file" type="file" accept="image/*"></label>
 <button class="wide" id="save">保存する</button>${profile?'<button class="wide ghost" id="out">ログアウト</button>':''}`;
- $('save').onclick=async()=>{const username=me.email.split('@')[0],display_name=$('dn').value.trim();
-  if(!display_name)return toast('表示名を入力してください');
+ $('save').onclick=async()=>{const username=me.email.split('@')[0],display_name=$('dn').value.trim()||username;
   const f=$('file').files[0],row={id:me.id,username,display_name,bio:$('bio').value,avatar_path:f?await upload('avatars',f):p.avatar_path||null};
   const{username:_u,...changes}=row;
   profile=await q((profile?db.from('profiles').update(changes).eq('id',me.id):db.from('profiles').insert(row)).select().single());go('home')};
@@ -117,7 +116,16 @@ async function render(){const g=++gen;
  else{const list=friends(await relations()),{count}=await db.from('posts').select('*',{count:'exact',head:true}).eq('user_id',me.id);if(g!=gen)return;
   frame('マイページ',`<div class="card">${who(profile,'<button class="ghost" id="edit">編集</button>')}<div class="pad">${esc(profile.bio)}<p class="sub">投稿 ${count}・つながり ${list.length}</p></div></div><div class="card">${list.map(p=>who(p,`<button class="ghost" data-rm="${p.id}">解除</button>`)).join('')}</div>`);
   $('edit').onclick=()=>{gen++;setup()};
+  const{data:adm}=await db.from('admins').select('user_id').maybeSingle();
+  if(adm&&g==gen){app.querySelector('header').insertAdjacentHTML('afterend','<button class="wide" id="admin">管理者ページ</button>');$('admin').onclick=admin}
   app.querySelectorAll('[data-rm]').forEach(b=>b.onclick=async()=>{const x=b.dataset.rm;await q(db.from('follows').delete().or(`and(follower.eq.${me.id},following.eq.${x}),and(follower.eq.${x},following.eq.${me.id})`));render()})}}
+
+async function call(body){const{data,error}=await db.functions.invoke('admin',{body});if(error||data.error){toast(data?.error||'操作できませんでした');throw error||data.error}return data}
+async function admin(){const g=++gen,{users}=await call({action:'list'});if(g!=gen)return;
+ frame('管理者ページ',`<p class="sub">登録ユーザー ${users.length}人</p><input id="f" placeholder="ユーザーを絞り込む"><div id="list"></div>`);
+ const draw=()=>{$('list').innerHTML=users.filter(u=>u.username.includes($('f').value.toLowerCase())).map(u=>`<div class="card"><div class="row"><div class="grow"><b>@${esc(u.username)}</b><small>${esc(u.name)}${u.admin?'（管理者）':u.banned?'（BAN中）':''}</small></div>${u.admin?'':`<button class="ghost" data-a="${u.banned?'unban':'ban'}" data-id="${u.id}">${u.banned?'BAN解除':'BAN'}</button><button data-a="delete" data-id="${u.id}">削除</button>`}</div></div>`).join('');
+  $('list').querySelectorAll('[data-a]').forEach(b=>b.onclick=async()=>{if(!b.dataset.sure){b.dataset.sure=1;b.textContent='本当に？';return}b.disabled=true;await call({action:b.dataset.a,id:b.dataset.id});toast('完了しました');admin()})};
+ $('f').oninput=draw;draw()}
 
 let channel;
 db.auth.onAuthStateChange((_,s)=>setTimeout(async()=>{
