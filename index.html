@@ -23,8 +23,11 @@ nav button{background:none;color:var(--sub);font-size:11px;padding:6px 7px;white
 .msg{max-width:78%;width:fit-content;padding:9px 14px;border-radius:18px;background:var(--card);margin:6px 0;white-space:pre-wrap;overflow-wrap:anywhere}.me{margin-left:auto;background:var(--g);color:#fff}
 .send{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(84px + env(safe-area-inset-bottom));width:min(448px,calc(100% - 32px));display:flex;gap:8px}.send input{margin:0}
 #toast{position:fixed;top:16px;left:16px;right:16px;margin:auto;max-width:420px;background:#1d1a22;color:#fff;padding:12px;border-radius:12px;display:none;z-index:9}
+nav button{position:relative}nav i{position:absolute;top:-4px;right:-2px;min-width:18px;padding:0 4px;border-radius:9px;background:#ff2d55;color:#fff;font:700 11px/18px sans-serif;text-align:center}
+@media(min-width:800px){body{padding-left:240px}#app{max-width:620px;padding-bottom:100px}nav{left:0;top:0;bottom:0;transform:none;width:240px;flex-direction:column;justify-content:flex-start;gap:8px;padding:24px 14px;border-radius:0;box-shadow:none}nav::before{content:'Komorebi';font:32px 'Pacifico',cursive;color:#ff5e7e;padding:0 14px 20px}nav button{font-size:18px;text-align:left;padding:15px 18px}nav i{top:18px;right:16px}.send{left:calc(50% + 120px);bottom:20px}}
 </style></head><body><div id="app"></div><div id="toast"></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="games.js"></script>
 <script>
 const db=supabase.createClient('https://qrrfugnbydfbhttpksmy.supabase.co','sb_publishable_8Hnr3lplJDO4hPcN5vAMBw_q2PKmt9p');
 const app=document.getElementById('app'),$=id=>document.getElementById(id);
@@ -42,9 +45,10 @@ function auth(){app.innerHTML=`<div class="auth"><h1>Komorebi</h1><p class="sub"
 <input id="un" placeholder="ユーザーネーム" maxlength="30" autocapitalize="none" autocomplete="username"><input id="pw" type="password" placeholder="パスワード（6文字以上）">
 <p class="sub">半角英数字・_・. で3〜30文字。数字だけ、最初と最後の「.」、「..」は使えません。</p><br>
 <button class="wide" id="in">ログイン</button><button class="wide ghost" id="up">新規登録</button></div>`;
+ if(notice)app.querySelector('.auth').insertAdjacentHTML('afterbegin',`<div class="card cta" role="alert">⚠️ ${notice}</div>`);
  $('un').oninput=()=>$('un').value=$('un').value.toLowerCase().replace(/[^a-z0-9_.]/g,'');
  const cred=()=>{const u=$('un').value;if(!validName(u)){toast('ユーザーネームのルールを確認してください');return}return{email:u+DOMAIN,password:$('pw').value}};
- $('in').onclick=async()=>{const c=cred();if(!c)return;const{error}=await db.auth.signInWithPassword(c);if(error)toast('ユーザーネームかパスワードが違います')};
+ $('in').onclick=async()=>{const c=cred();if(!c)return;const{error}=await db.auth.signInWithPassword(c);if(error)toast(/ban/i.test(error.message)?BANNED:'ユーザーネームかパスワードが違います')};
  $('up').onclick=async()=>{const c=cred();if(!c)return;$('up').disabled=true;
   const{data,error}=await db.functions.invoke('signup',{body:{username:$('un').value,password:c.password}});
   if(error||data.error){$('up').disabled=false;return toast(error?'通信できませんでした':data.error)}
@@ -68,30 +72,46 @@ function setup(){const p=profile||{};app.innerHTML=`<header><h1>プロフィー�
   profile=await q((profile?db.from('profiles').update(changes).eq('id',me.id):db.from('profiles').insert(row)).select().single());go('home')};
  if($('out'))$('out').onclick=()=>db.auth.signOut()}
 
-function frame(title,body){app.innerHTML=`<header><h1>${title}</h1></header>${body}<nav>${[['home','ホーム'],['find','さがす'],['post','＋投稿'],['game','ゲーム'],['chat','チャット'],['me','マイページ']].map(([k,v])=>`<button data-t="${k}" class="${k==tab?'on':''}">${v}</button>`).join('')}</nav>`;
- app.querySelectorAll('nav button').forEach(b=>b.onclick=()=>go(b.dataset.t))}
-function go(t){tab=t;peer=null;render()}
+function frame(title,body){app.innerHTML=`<header><h1>${title}</h1></header>${body}<nav>${[['home','ホーム'],['find','つながる'],['post','＋投稿'],['game','ゲーム'],['chat','チャット'],['me','マイページ']].map(([k,v])=>`<button data-t="${k}" class="${k==tab?'on':''}">${v}</button>`).join('')}</nav>`;
+ app.querySelectorAll('nav button').forEach(b=>b.onclick=()=>go(b.dataset.t));badges()}
+function go(t){stopGame();tab=t;peer=null;check().then(ok=>ok&&render())}
+const seen=k=>+localStorage.getItem(me.id+k)||0,mark=(k,v)=>localStorage.setItem(me.id+k,v);
+async function badges(){if(!me)return;
+ const[f,m,p,v]=await Promise.all([db.from('follows').select('*',{count:'exact',head:true}).eq('following',me.id).eq('status','pending'),
+  db.from('messages').select('*',{count:'exact',head:true}).eq('receiver',me.id).gt('id',seen('msg')),
+  db.from('posts').select('*',{count:'exact',head:true}).neq('user_id',me?.id).gt('id',seen('post')),
+  db.from('invites').select('*',{count:'exact',head:true}).eq('guest',me.id).gt('created_at',new Date(Date.now()-600000).toISOString())]);
+ for(const[t,n]of[['find',f.count],['chat',m.count],['home',p.count],['game',v.count]]){const b=app.querySelector(`[data-t=${t}]`);if(!b)continue;b.querySelector('i')?.remove();if(n)b.insertAdjacentHTML('beforeend',`<i>${n>99?'99+':n}</i>`)}}
+let notice='';
+async function kick(text){notice=text;await db.auth.signOut({scope:'local'})}
+const BANNED='このアカウントは利用停止（BAN）されています。管理者に解除されるまで使えません。';
+async function check(){if(!me)return false;
+ const{error}=await db.auth.getUser();
+ if(error&&error.status>=400&&error.status<500){await kick(/ban/i.test(error.message)?BANNED:'このアカウントは削除されたか、ログインが切れました。削除された場合は「新規登録」から最初に始めてください。');return false}
+ const{data}=await db.from('banned').select('user_id').maybeSingle();
+ if(data){await kick(BANNED);return false}return true}
+setInterval(check,30000);
 async function relations(){return q(db.from('follows').select('*,a:profiles!follows_follower_fkey(*),b:profiles!follows_following_fkey(*)'))}
 const friends=rs=>[...new Map(rs.filter(r=>r.status=='accepted').map(r=>{const p=r.follower==me.id?r.b:r.a;return[p.id,p]})).values()];
 
 const sample=(icon,title,text,bg='')=>`<article class="card">${who({display_name:'Komorebi',username:'sample'},'<small class="sub">サンプル</small>')}<div class="demo" style="${bg}">${icon}<b>${title}</b></div><div class="pad">${text}</div></article>`;
-const guide=()=>`<div class="card cta"><b>友達の投稿はここに表示されます</b><p class="sub">友達を追加しましょう。承認されると、お互いの写真が見られます。</p><br><button id="add">友達をさがす</button></div>`
+const guide=()=>`<div class="card cta"><b>友達の投稿はここに表示されます</b><p class="sub">友達を追加しましょう。承認されると、お互いの写真が見られます。</p><br><button id="add">友達とつながる</button></div>`
  +sample('🌿','ここに写真が並びます','友達が投稿すると、こんなふうに表示されます。')
  +sample('💬','承認したらチャット','つながった友達とは、メッセージも送れます。','background:linear-gradient(135deg,#3ec6a8,#4a7dff)');
 async function render(){const g=++gen;
  if(tab=='home'){const posts=await q(db.from('posts').select('*,profiles!posts_user_id_fkey(*),likes(user_id)').order('created_at',{ascending:false}).limit(30));
   const urls=posts.length?await q(db.storage.from('photos').createSignedUrls(posts.map(p=>p.image_path),3600)):[];
-  if(g!=gen)return;
+  if(g!=gen)return;if(posts.length)mark('post',Math.max(...posts.map(p=>p.id)));
   frame('Komorebi',posts.map((p,i)=>{const liked=p.likes.some(l=>l.user_id==me.id);return`<article class="card">${who(p.profiles,p.user_id==me.id?`<button class="ghost" data-del="${p.id}">削除</button>`:'')}
   <img class="photo" src="${esc(urls[i].signedUrl)}" alt=""><div class="pad"><button class="${liked?'':'ghost'}" data-like="${p.id}" data-on="${liked?1:''}">♥ ${p.likes.length}</button>
   <p>${esc(p.caption)}</p><small class="sub">${new Date(p.created_at).toLocaleString('ja-JP')}</small></div></article>`}).join('')+(posts.some(p=>p.user_id!=me.id)?'':guide()));
   if($('add'))$('add').onclick=()=>go('find');
   app.querySelectorAll('[data-like]').forEach(b=>b.onclick=async()=>{const post_id=+b.dataset.like;await q(b.dataset.on?db.from('likes').delete().match({post_id,user_id:me.id}):db.from('likes').insert({post_id}));render()});
   app.querySelectorAll('[data-del]').forEach(b=>b.onclick=async()=>{if(b.textContent!='本当に削除'){b.textContent='本当に削除';return}await q(db.from('posts').delete().eq('id',b.dataset.del));render()})}
- else if(tab=='game'){frame('ゲーム','<div class="card cta"><div style="font-size:64px">🎮</div><b>ゲームは準備中です</b><p class="sub">ここで友達と遊べるようになる予定です。</p></div>')}
+ else if(tab=='game'){await games()}
  else if(tab=='find'){const rs=await relations();if(g!=gen)return;
   const req=rs.filter(r=>r.following==me.id&&r.status=='pending');
-  frame('さがす',(req.length?'<b>フォローリクエスト</b><div class="card">'+req.map(r=>who(r.a,`<button data-ok="${r.follower}">承認</button><button class="ghost" data-no="${r.follower}">拒否</button>`)).join('')+'</div>':'')+'<input id="s" placeholder="ユーザーネームで検索"><div id="res"></div>');
+  frame('つながる',(req.length?'<b>フォローリクエスト</b><div class="card">'+req.map(r=>who(r.a,`<button data-ok="${r.follower}">承認</button><button class="ghost" data-no="${r.follower}">拒否</button>`)).join('')+'</div>':'')+'<input id="s" placeholder="ユーザーネームで検索"><div id="res"></div>');
   app.querySelectorAll('[data-ok]').forEach(b=>b.onclick=async()=>{await q(db.from('follows').update({status:'accepted'}).match({follower:b.dataset.ok,following:me.id}));render()});
   app.querySelectorAll('[data-no]').forEach(b=>b.onclick=async()=>{await q(db.from('follows').delete().match({follower:b.dataset.no,following:me.id}));render()});
   $('s').oninput=async()=>{const v=$('s').value.toLowerCase().replace(/[^a-z0-9_.]/g,'');
@@ -108,7 +128,7 @@ async function render(){const g=++gen;
   frame('チャット',list.map(p=>`<div class="card" data-c="${p.id}">${who(p)}</div>`).join('')||'<p class="sub">承認し合った相手とチャットできます。</p>');
   app.querySelectorAll('[data-c]').forEach(c=>c.onclick=()=>{peer=list.find(p=>p.id==c.dataset.c);render()})}
  else if(tab=='chat'){const id=peer.id,ms=await q(db.from('messages').select().or(`and(sender.eq.${me.id},receiver.eq.${id}),and(sender.eq.${id},receiver.eq.${me.id})`).order('id',{ascending:false}).limit(100));
-  if(g!=gen)return;const draft=$('m')?.value||'';
+  if(g!=gen)return;if(ms.length)mark('msg',Math.max(seen('msg'),ms[0].id));const draft=$('m')?.value||'';
   frame(esc(peer.display_name),ms.reverse().map(m=>`<div class="msg ${m.sender==me.id?'me':''}">${esc(m.body)}</div>`).join('')+'<div style="height:70px"></div><div class="send"><input id="m" placeholder="メッセージ" maxlength="2000"><button id="go">送信</button></div>');
   $('m').value=draft;scrollTo(0,document.body.scrollHeight);
   const send=async()=>{const body=$('m').value.trim();if(!body)return;$('m').value='';await q(db.from('messages').insert({receiver:id,body}));render()};
@@ -129,10 +149,13 @@ async function admin(){const g=++gen,{users}=await call({action:'list'});if(g!=g
 
 let channel;
 db.auth.onAuthStateChange((_,s)=>setTimeout(async()=>{
- if(!s){me=profile=null;gen++;if(channel)db.removeChannel(channel);channel=null;return auth()}
+ if(!s){stopGame();me=profile=null;gen++;if(channel)db.removeChannel(channel);channel=null;return auth()}
  if(me?.id==s.user.id)return;me=s.user;
+ if(!await check())return;notice='';
  profile=await q(db.from('profiles').select().eq('id',me.id).maybeSingle());
- channel=db.channel('live').on('postgres_changes',{event:'*',schema:'public',table:'messages'},()=>{if(tab=='chat'&&peer)render()})
-  .on('postgres_changes',{event:'*',schema:'public',table:'follows'},()=>{if(tab=='find'&&!$('s')?.value)render()}).subscribe();
+ channel=db.channel('live').on('postgres_changes',{event:'*',schema:'public',table:'messages'},()=>{if(tab=='chat'&&peer)render();else badges()})
+  .on('postgres_changes',{event:'INSERT',schema:'public',table:'posts'},()=>badges())
+  .on('postgres_changes',{event:'INSERT',schema:'public',table:'invites'},()=>{if(tab=='game'&&!playing)render();else badges()})
+  .on('postgres_changes',{event:'*',schema:'public',table:'follows'},()=>{if(tab=='find'&&!$('s')?.value)render();else badges()}).subscribe();
  profile?go('home'):setup()},0));
 </script></body></html>
