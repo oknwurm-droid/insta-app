@@ -11,7 +11,7 @@ async function games(){
   k=='flappy'?q(db.from('scores').select('score,user_id,profiles(*)').eq('game','flappy').order('score',{ascending:false}).limit(20)):[]]);
  if(g!=gen||playing)return;
  const list=friends(rs),options=list.map(p=>`<option value="${p.id}">${esc(p.display_name)} @${esc(p.username)}</option>`).join('');
- const invHtml=inv.length?'<b>招待がきています</b><div class="card">'+inv.map((i,n)=>who(i.h,`<small>${NAMES[i.game]}</small><button data-join="${n}">参加</button>`)).join('')+'</div>':'';
+ const invHtml=inv.length?'<b>招待がきています</b><div class="card">'+inv.map((i,n)=>who(i.h,`<small>${NAMES[i.game]}</small><button data-join="${n}">参加</button><button class="ghost" data-decline="${n}">拒否</button>`)).join('')+'</div>':'';
  const start=(game,room,host)=>{stopGame();playing=true;gen++;game=='flappy'?flappy(room,host):board(game,room,host)};
  if(!k)frame('ゲーム',invHtml+Object.keys(NAMES).map(x=>`<div class="card cta" data-open="${x}" style="cursor:pointer"><div style="font-size:56px">${ICON[x]}</div><h3>${NAMES[x].slice(2)}</h3><p class="sub">${DESC[x]}</p></div>`).join(''));
  else frame(NAMES[k],`<button class="ghost" id="bk">← ゲーム一覧</button><br><br>`+invHtml
@@ -22,6 +22,7 @@ async function games(){
  if($('bk'))$('bk').onclick=()=>{gsel=null;render()};
  if($('solo'))$('solo').onclick=()=>start(k);
  if($('inv'))$('inv').onclick=async()=>{$('inv').disabled=true;const row=await q(db.from('invites').insert({guest:$('sel').value,game:k}).select().single());start(k,row.id,true)};
+ app.querySelectorAll('[data-decline]').forEach(b=>b.onclick=async()=>{await q(db.from('invites').delete().eq('id',inv[b.dataset.decline].id));render()});
  app.querySelectorAll('[data-join]').forEach(b=>b.onclick=async()=>{const i=inv[b.dataset.join];await q(db.from('invites').delete().eq('id',i.id));start(i.game,i.id,false)});
 }
 
@@ -106,3 +107,26 @@ function board(kind,room,host){
  if(room)send=openRoom(room,()=>{ready=true;draw()},m=>{if(m.reset){reset();draw()}else if(turn!=mine)play(m.i)});
  draw();
 }
+
+document.head.insertAdjacentHTML('beforeend','<style>@media(min-width:800px){body{padding-left:0}body:has(nav){padding-left:240px}}</style>');
+addEventListener('DOMContentLoaded',()=>{
+ let pw='',pwFor=null;
+ window.call=async body=>{const{data,error}=await db.functions.invoke('admin',{body:{...body,password:pw}});
+  if(error||data.error){toast(data?.error||'操作できませんでした');throw error||data.error}return data};
+ window.admin=async()=>{
+  if(pwFor!=me.id){pw='';pwFor=me.id}
+  const g=++gen;
+  if(!pw){frame('管理者ページ','<p class="sub">管理者パスワードを入力してください</p><input id="apw" type="password" placeholder="パスワード" autocomplete="off"><button class="wide" id="aok">開く</button>');
+   const open=async()=>{pw=$('apw').value;try{await call({action:'list'});admin()}catch(e){pw=''}};
+   $('aok').onclick=open;$('apw').onkeydown=e=>{if(e.key=='Enter'&&!e.isComposing)open()};return}
+  let users,scores;
+  try{[{users},{scores}]=await Promise.all([call({action:'list'}),call({action:'scores'})])}catch(e){pw='';return}
+  if(g!=gen)return;
+  frame('管理者ページ',`<p class="sub">登録ユーザー ${users.length}人</p><b>🏆 フラッピーバード 全体ランキング</b><div class="card">${scores.map((s,i)=>`<div class="row"><div class="grow"><b>${['🥇','🥈','🥉'][i]||i+1+'位'} @${esc(s.username)}</b><small>${esc(s.name)}</small></div><b>${s.score}点</b></div>`).join('')||'<p class="pad sub">まだ記録がありません</p>'}</div><input id="f" placeholder="ユーザーを絞り込む"><div id="list"></div>`);
+  const draw=()=>{$('list').innerHTML=users.filter(u=>u.username.includes($('f').value.toLowerCase())).map(u=>`<div class="card"><div class="row"><div class="grow"><b>@${esc(u.username)}</b><small>${esc(u.name)}${u.admin?'（管理者）':u.banned?'（BAN中）':''}</small></div><button class="ghost" data-d="${u.id}" data-n="${esc(u.username)}">詳細</button>${u.admin?'':`<button class="ghost" data-a="${u.banned?'unban':'ban'}" data-id="${u.id}">${u.banned?'BAN解除':'BAN'}</button><button data-a="delete" data-id="${u.id}">削除</button>`}</div></div>`).join('');
+   $('list').querySelectorAll('[data-a]').forEach(b=>b.onclick=async()=>{if(!b.dataset.sure){b.dataset.sure=1;b.textContent='本当に？';return}b.disabled=true;await call({action:b.dataset.a,id:b.dataset.id});toast('完了しました');admin()});
+   $('list').querySelectorAll('[data-d]').forEach(b=>b.onclick=async()=>{const d=await call({action:'detail',id:b.dataset.d});if(g!=gen)return;
+    frame('@'+b.dataset.n,`<button class="ghost" id="bk">← 戻る</button><br><br><div class="card cta"><p>投稿 ${d.posts}件・フラッピーバード最高 ${d.score==null?'記録なし':d.score+'点'}・申請中 ${d.pending}件</p></div><b>つながっている友達（${d.friends.length}人）</b><div class="card">${d.friends.map(f=>`<div class="row"><div class="grow"><b>@${esc(f.username)}</b><small>${esc(f.name)}</small></div></div>`).join('')||'<p class="pad sub">まだいません</p>'}</div>`);
+    $('bk').onclick=()=>admin()})};
+  $('f').oninput=draw;draw()};
+});
