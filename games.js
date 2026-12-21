@@ -1,22 +1,27 @@
 let playing=false,cleanups=[];
-function stopGame(){playing=false;cleanups.forEach(f=>f());cleanups=[]}
+function stopGame(){playing=false;gsel=null;cleanups.forEach(f=>f());cleanups=[]}
 const NAMES={flappy:'🐤 フラッピーバード',othello:'⚫ オセロ',ttt:'⭕ 丸バツ'};
 
+const ICON={flappy:'🐤',othello:'⚫',ttt:'⭕'},DESC={flappy:'タップで羽ばたく。友達とスコア勝負',othello:'相手の石をはさんで裏返そう',ttt:'3つ並べたら勝ち'};
+let gsel=null;
 async function games(){
- const g=gen,since=new Date(Date.now()-600000).toISOString();
+ const g=gen,k=gsel,since=new Date(Date.now()-600000).toISOString();
  const[rs,inv,sc]=await Promise.all([relations(),
   q(db.from('invites').select('*,h:profiles!invites_host_fkey(*)').eq('guest',me.id).gt('created_at',since).order('created_at',{ascending:false})),
-  q(db.from('scores').select('score,user_id,profiles(*)').eq('game','flappy').order('score',{ascending:false}).limit(20))]);
+  k=='flappy'?q(db.from('scores').select('score,user_id,profiles(*)').eq('game','flappy').order('score',{ascending:false}).limit(20)):[]]);
  if(g!=gen||playing)return;
  const list=friends(rs),options=list.map(p=>`<option value="${p.id}">${esc(p.display_name)} @${esc(p.username)}</option>`).join('');
- frame('ゲーム',(inv.length?'<b>招待がきています</b><div class="card">'+inv.map((i,n)=>who(i.h,`<small>${NAMES[i.game]}</small><button data-join="${n}">参加</button>`)).join('')+'</div>':'')
- +Object.entries(NAMES).map(([k,v])=>`<div class="card cta"><h3>${v}</h3><br><button class="wide" data-solo="${k}">${k=='flappy'?'スコアに挑戦':'1台で2人で遊ぶ'}</button>
- ${list.length?`<select id="sel-${k}" style="width:100%;padding:10px;margin-bottom:10px">${options}</select><button class="wide ghost" data-invite="${k}">友達をオンラインに招待</button>`:'<p class="sub">友達とつながるとオンライン対戦できます</p>'}</div>`).join('')
- +'<b>🏆 フラッピーバード 友達ランキング</b><div class="card">'+(sc.map((s,i)=>who(s.profiles,`<b>${['🥇','🥈','🥉'][i]||i+1+'位'} ${s.score}点</b>`)).join('')||'<p class="pad sub">まだ記録がありません</p>')+'</div>');
+ const invHtml=inv.length?'<b>招待がきています</b><div class="card">'+inv.map((i,n)=>who(i.h,`<small>${NAMES[i.game]}</small><button data-join="${n}">参加</button>`)).join('')+'</div>':'';
  const start=(game,room,host)=>{stopGame();playing=true;gen++;game=='flappy'?flappy(room,host):board(game,room,host)};
- app.querySelectorAll('[data-solo]').forEach(b=>b.onclick=()=>start(b.dataset.solo));
- app.querySelectorAll('[data-invite]').forEach(b=>b.onclick=async()=>{const game=b.dataset.invite;b.disabled=true;
-  const row=await q(db.from('invites').insert({guest:$('sel-'+game).value,game}).select().single());start(game,row.id,true)});
+ if(!k)frame('ゲーム',invHtml+Object.keys(NAMES).map(x=>`<div class="card cta" data-open="${x}" style="cursor:pointer"><div style="font-size:56px">${ICON[x]}</div><h3>${NAMES[x].slice(2)}</h3><p class="sub">${DESC[x]}</p></div>`).join(''));
+ else frame(NAMES[k],`<button class="ghost" id="bk">← ゲーム一覧</button><br><br>`+invHtml
+  +(k=='flappy'?'<b>🏆 友達ランキング</b><div class="card">'+(sc.map((s,i)=>who(s.profiles,`<b>${['🥇','🥈','🥉'][i]||i+1+'位'} ${s.score}点</b>`)).join('')||'<p class="pad sub">まだ記録がありません</p>')+'</div>':'')
+  +`<div class="card cta"><button class="wide" id="solo">${k=='flappy'?'ひとりで遊ぶ':'1台で2人で遊ぶ'}</button>`
+  +(list.length?`<select id="sel" style="width:100%;padding:10px;margin-bottom:10px">${options}</select><button class="wide ghost" id="inv">オンラインで遊ぶ（友達を招待）</button>`:'<p class="sub">友達とつながると、オンラインで遊べます</p>')+'</div>');
+ app.querySelectorAll('[data-open]').forEach(c=>c.onclick=()=>{gsel=c.dataset.open;render()});
+ if($('bk'))$('bk').onclick=()=>{gsel=null;render()};
+ if($('solo'))$('solo').onclick=()=>start(k);
+ if($('inv'))$('inv').onclick=async()=>{$('inv').disabled=true;const row=await q(db.from('invites').insert({guest:$('sel').value,game:k}).select().single());start(k,row.id,true)};
  app.querySelectorAll('[data-join]').forEach(b=>b.onclick=async()=>{const i=inv[b.dataset.join];await q(db.from('invites').delete().eq('id',i.id));start(i.game,i.id,false)});
 }
 
