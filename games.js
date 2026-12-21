@@ -130,3 +130,4 @@ addEventListener('DOMContentLoaded',()=>{
     $('bk').onclick=()=>admin()})};
   $('f').oninput=draw;draw()};
 });
+document.head.append(Object.assign(document.createElement('script'),{src:'settings.js'}));
