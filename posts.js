@@ -49,9 +49,28 @@ async function feed(){
   if(open.has(id))toggle(c,id,true)}
 }
 
+const requested=new Set(),cache=new Map();let prev=[];
+async function suggest(){
+ const g=gen;if(!$('res')||$('sug'))return;
+ const{data,error}=await db.rpc('suggest_people');
+ if(g!=gen||tab!='find'||error||!$('res')||$('sug'))return;
+ data.forEach(r=>cache.set(r.id,r));
+ const ids=[...new Set([...prev.filter(i=>requested.has(i)||data.some(r=>r.id==i)),...data.map(r=>r.id)])].slice(0,20);
+ prev=ids;
+ if(!ids.length)return;
+ const row=r=>`<div class="row">${av(r)}<div class="grow"><b>${esc(r.display_name)}</b><small>@${esc(r.username)}</small><small>${r.mutual>1?`${esc(r.via)}さんなど共通の友達${r.mutual}人`:r.mutual==1?`${esc(r.via)}さんの友達`:'新しいユーザー'}</small></div>${requested.has(r.id)?'<button class="ghost" disabled>申請中</button>':`<button data-sf="${r.id}">フォロー</button>`}</div>`;
+ $('res').insertAdjacentHTML('afterend',`<div id="sug"${$('s').value.trim()?' hidden':''}><b>おすすめのユーザー</b><div class="card">${ids.map(i=>row(cache.get(i))).join('')}</div></div>`);
+ $('s').addEventListener('input',()=>{const e=$('sug');if(e)e.hidden=!!$('s').value.trim()});
+ app.querySelectorAll('[data-sf]').forEach(b=>b.onclick=async()=>{b.disabled=true;
+  try{await q(db.from('follows').insert({follower:me.id,following:b.dataset.sf}));requested.add(b.dataset.sf);b.className='ghost';b.textContent='申請中'}
+  catch(e){b.disabled=false}});
+}
+
 const boot=()=>{
  const r0=window.render;
  window.render=async function(){await r0.apply(this,arguments);
+  if(tab!='find'){prev=[];requested.clear()}
+  if(tab=='find')suggest();
   if(tab=='home')feed();
   if(tab=='post'&&$('cap')&&!$('plink'))$('cap').insertAdjacentHTML('afterend','<input id="plink" type="url" inputmode="url" placeholder="🔗 リンクを追加（任意）" maxlength="300">')};
  app.addEventListener('click',e=>{
