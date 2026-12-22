@@ -1,19 +1,38 @@
 (()=>{
 let curGroup=null,roomCh=null,roomFor=null,gch=null,gchFor=null;
 const leave=()=>{curGroup=null;if(roomCh){db.removeChannel(roomCh);roomCh=null;roomFor=null}};
+document.head.insertAdjacentHTML('beforeend','<style>.pv{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.row small .pv.new{color:var(--ink);font-weight:700}.pv.old{opacity:.6;font-weight:400}</style>');
+const pv=(n,newText,lastText)=>n==1?`<span class="pv new">${esc(newText)}</span>`:n>1?`<span class="pv new">新着メッセージ${n}件</span>`:`<span class="pv old">${esc(lastText)}</span>`;
 
 async function decorate(){
  const g=gen;
- const gs=await q(db.from('chat_groups').select('id,name,created_by,group_members(count)').order('created_at',{ascending:false}));
+ const[gs,dms,gms]=await Promise.all([
+  q(db.from('chat_groups').select('id,name,created_by,group_members(count)').order('created_at',{ascending:false})),
+  q(db.from('messages').select('id,sender,receiver,body').order('id',{ascending:false}).limit(300)),
+  q(db.from('group_messages').select('id,group_id,sender,body,p:profiles!group_messages_sender_fkey(display_name)').order('id',{ascending:false}).limit(300))]);
  if(g!=gen||tab!='chat'||peer||curGroup)return;
- const h=app.querySelector('header');
+ const thr=o=>{const v=localStorage.getItem(me.id+'dm'+o);return v!==null?+v:(+localStorage.getItem(me.id+'msg')||0)};
+ const di={};
+ for(const m of dms){const o=m.sender==me.id?m.receiver:m.sender;const i=di[o]??={last:m,n:0,newest:null};if(m.sender!=me.id&&m.id>thr(o)){i.n++;i.newest??=m}}
+ const gi={};
+ for(const m of gms){const i=gi[m.group_id]??={last:m,n:0,newest:null};if(m.sender!=me.id&&m.id>(+localStorage.getItem(me.id+'g'+m.group_id)||0)){i.n++;i.newest??=m}}
+ const h=app.querySelector('header'),nav=app.querySelector('nav');
  h.style.cssText='display:flex;justify-content:space-between;align-items:center';
  h.insertAdjacentHTML('beforeend','<button id="newgrp" title="グループ作成" aria-label="グループ作成" style="font-size:18px;padding:8px 14px">👥＋</button>');
  $('newgrp').onclick=newGroup;
  if(gs.length){
-  h.insertAdjacentHTML('afterend','<b>グループ</b><div class="card">'+gs.map(x=>`<div class="row" data-g="${x.id}" style="cursor:pointer"><span class="av"><i>👥</i></span><div class="grow"><b>${esc(x.name)}</b><small>${x.group_members[0].count}人</small></div></div>`).join('')+'</div>');
+  gs.sort((a,b)=>(gi[b.id]?.last.id||0)-(gi[a.id]?.last.id||0));
+  const say=m=>`${m.sender==me.id?'あなた':m.p?.display_name||''}: ${m.body}`;
+  h.insertAdjacentHTML('afterend','<b>グループ</b><div class="card">'+gs.map(x=>{const i=gi[x.id];return `<div class="row" data-g="${x.id}" style="cursor:pointer"><span class="av"><i>👥</i></span><div class="grow"><b>${esc(x.name)} <span style="font-weight:400;opacity:.6">${x.group_members[0].count}人</span></b><small>${i?pv(i.n,i.newest&&say(i.newest),say(i.last)):''}</small></div></div>`}).join('')+'</div>');
   app.querySelectorAll('[data-g]').forEach(r=>r.onclick=()=>groupRoom(gs.find(x=>x.id==r.dataset.g)))}
+ [...app.querySelectorAll('[data-c]')].sort((a,b)=>(di[b.dataset.c]?.last.id||0)-(di[a.dataset.c]?.last.id||0)).forEach(c=>{
+  nav.insertAdjacentElement('beforebegin',c);const i=di[c.dataset.c],s=c.querySelector('small');
+  if(i&&s)s.innerHTML=pv(i.n,i.newest&&i.newest.body,(i.last.sender==me.id?'あなた: ':'')+i.last.body)});
 }
+
+async function markPeer(){const p=peer;if(!p)return;
+ const{data}=await db.from('messages').select('id').or(`sender.eq.${p.id},receiver.eq.${p.id}`).order('id',{ascending:false}).limit(1);
+ if(data&&data.length)localStorage.setItem(me.id+'dm'+p.id,data[0].id)}
 
 async function newGroup(){
  leave();const g=++gen;
@@ -53,7 +72,10 @@ async function groupRoom(g){
 }
 
 const watch=()=>{if(!me||gchFor==me.id)return;if(gch)db.removeChannel(gch);gchFor=me.id;
- gch=db.channel('gm-all').on('postgres_changes',{event:'INSERT',schema:'public',table:'group_messages'},()=>badges()).subscribe()};
+ gch=db.channel('gm-all')
+  .on('postgres_changes',{event:'INSERT',schema:'public',table:'group_messages'},()=>{if($('newgrp'))render();else badges()})
+  .on('postgres_changes',{event:'INSERT',schema:'public',table:'messages'},()=>{if($('newgrp'))render()})
+  .subscribe()};
 
 const boot=()=>{
  const r0=window.render,b0=window.badges;
@@ -62,6 +84,7 @@ const boot=()=>{
   leave();
   await r0.apply(this,arguments);
   if(keep&&tab=='find'&&$('s')){$('s').value=keep;$('s').dispatchEvent(new Event('input'))}
+  if(tab=='chat'&&peer)markPeer();
   if(tab=='chat'&&!peer)decorate();
   watch();
  };
