@@ -1,6 +1,6 @@
 (()=>{
-let curGroup=null,roomCh=null,roomFor=null,gch=null,gchFor=null;
-const leave=()=>{curGroup=null;if(roomCh){db.removeChannel(roomCh);roomCh=null;roomFor=null}};
+let curGroup=null,roomCh=null,roomFor=null,gch=null,gchFor=null,offClose=null;
+const leave=()=>{curGroup=null;if(offClose){offClose();offClose=null};if(roomCh){db.removeChannel(roomCh);roomCh=null;roomFor=null}};
 document.head.insertAdjacentHTML('beforeend','<style>.pv{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.row small .pv.new{color:var(--ink);font-weight:700}.pv.old{opacity:.6;font-weight:400}</style>');
 const pv=(n,newText,lastText)=>n==1?`<span class="pv new">${esc(newText)}</span>`:n>1?`<span class="pv new">新着メッセージ${n}件</span>`:`<span class="pv old">${esc(lastText)}</span>`;
 
@@ -58,17 +58,51 @@ async function groupRoom(g){
  if(id!=gen||curGroup!=g.id)return;
  const draft=$('gm')?.value||'';
  if(ms.length)localStorage.setItem(me.id+'g'+g.id,ms[0].id);
- frame(esc(g.name),`<button class="ghost" id="gb">← 一覧</button> <button class="ghost" id="gx">${g.created_by==me.id?'グループを削除':'退出'}</button><p class="sub">メンバー：${esc(mem.map(m=>m.profiles?.display_name).filter(Boolean).join('、'))}</p>`
+ frame(esc(g.name),`<button class="ghost" id="gb">← 一覧</button><p class="sub">メンバー：${esc(mem.map(m=>m.profiles?.display_name).filter(Boolean).join('、'))}</p>`
   +ms.reverse().map(m=>`${m.sender==me.id?'':`<small class="sub">${esc(m.p?.display_name||'')}</small>`}<div class="msg ${m.sender==me.id?'me':''}">${esc(m.body)}</div>`).join('')
   +'<div style="height:70px"></div><div class="send"><input id="gm" placeholder="メッセージ" maxlength="2000"><button id="gs">送信</button></div>');
  $('gm').value=draft;scrollTo(0,document.body.scrollHeight);
  const send=async()=>{const body=$('gm').value.trim();if(!body)return;$('gm').value='';await q(db.from('group_messages').insert({group_id:g.id,body}));groupRoom(g)};
  $('gs').onclick=send;$('gm').onkeydown=e=>{if(e.key=='Enter'&&!e.isComposing)send()};
  $('gb').onclick=()=>go('chat');
- $('gx').onclick=async e=>{const b=e.target;if(!b.dataset.s){b.dataset.s=1;b.textContent='本当に？';return}
-  await q(g.created_by==me.id?db.from('chat_groups').delete().eq('id',g.id):db.from('group_members').delete().match({group_id:g.id,user_id:me.id}));go('chat')};
+ const h=app.querySelector('header');
+ h.insertAdjacentHTML('beforeend',`<button id="gmbtn" class="ghost" aria-label="メニュー" style="font-size:20px;padding:6px 14px;flex:none">☰</button><div id="gmenu" class="card" hidden style="position:absolute;right:0;top:calc(100% + 4px);min-width:230px;z-index:6;margin:0"><div class="row" data-act="members" style="cursor:pointer">👥 メンバー（${mem.length}人）</div><div class="row" data-act="invite" style="cursor:pointer">➕ 友達を招待</div><div class="row" data-act="leave" style="cursor:pointer;color:#ff3b5c">${g.created_by==me.id?'🗑 グループを削除':'🚪 退会する'}</div></div>`);
+ $('gmbtn').onclick=e=>{e.stopPropagation();$('gmenu').hidden=!$('gmenu').hidden};
+ if(offClose)offClose();
+ const close=e=>{const m=$('gmenu');if(m&&!e.target.closest('#gmenu'))m.hidden=true};
+ document.addEventListener('click',close);offClose=()=>document.removeEventListener('click',close);
+ $('gmenu').querySelectorAll('[data-act]').forEach(r=>r.onclick=async e=>{e.stopPropagation();const a=r.dataset.act;
+  if(a=='members')return memberScreen(g);
+  if(a=='invite')return inviteScreen(g);
+  const own=g.created_by==me.id;
+  if(!r.dataset.s){r.dataset.s=1;r.textContent=own?'もう一度押すと削除します':'もう一度押すと退会します';return}
+  await q(own?db.from('chat_groups').delete().eq('id',g.id):db.from('group_members').delete().match({group_id:g.id,user_id:me.id}));
+  toast(own?'グループを削除しました':'退会しました');go('chat')});
  if(roomFor!=g.id){if(roomCh)db.removeChannel(roomCh);roomFor=g.id;
   roomCh=db.channel('grp-'+g.id).on('postgres_changes',{event:'INSERT',schema:'public',table:'group_messages',filter:'group_id=eq.'+g.id},()=>{if(curGroup==g.id)groupRoom(g)}).subscribe()}
+}
+
+async function memberScreen(g){
+ curGroup=null;const id=++gen;
+ const rows=await q(db.from('group_members').select('user_id,profiles(*)').eq('group_id',g.id));
+ if(id!=gen)return;
+ frame('メンバー',`<button class="ghost" id="gb">← 戻る</button><div class="card">${rows.filter(r=>r.profiles).map(r=>who(r.profiles,r.user_id==g.created_by?'<small class="sub" style="display:inline">作成者</small>':'')).join('')}</div>`);
+ $('gb').onclick=()=>groupRoom(g);
+}
+
+async function inviteScreen(g){
+ curGroup=null;const id=++gen;
+ const[rs,mem]=await Promise.all([relations(),q(db.from('group_members').select('user_id').eq('group_id',g.id))]);
+ if(id!=gen)return;
+ const inGrp=new Set(mem.map(m=>m.user_id)),list=friends(rs).filter(p=>!inGrp.has(p.id));
+ frame('友達を招待',`<button class="ghost" id="gb">← 戻る</button><p class="sub">現在${mem.length}人（最大20人）</p><div class="card">${list.map(p=>`<label class="row">${av(p)}<div class="grow"><b>${esc(p.display_name)}</b><small>@${esc(p.username)}</small></div><input type="checkbox" class="sw" data-m="${p.id}"></label>`).join('')||'<p class="pad sub">招待できる友達がいません</p>'}</div>${list.length?'<button class="wide" id="gi">招待する</button>':''}`);
+ $('gb').onclick=()=>groupRoom(g);
+ if($('gi'))$('gi').onclick=async()=>{const ids=[...app.querySelectorAll('[data-m]:checked')].map(x=>x.dataset.m);
+  if(!ids.length)return toast('招待する友達を選んでください');
+  if(mem.length+ids.length>20)return toast('メンバーは20人までです');
+  $('gi').disabled=true;
+  try{await q(db.from('group_members').insert(ids.map(user_id=>({group_id:g.id,user_id}))));toast('招待しました');groupRoom(g)}
+  catch(e){$('gi').disabled=false}};
 }
 
 const watch=()=>{if(!me||gchFor==me.id)return;if(gch)db.removeChannel(gch);gchFor=me.id;
@@ -78,6 +112,15 @@ const watch=()=>{if(!me||gchFor==me.id)return;if(gch)db.removeChannel(gch);gchFo
   .subscribe()};
 
 const boot=()=>{
+ new MutationObserver(()=>{const h=app.querySelector('header');if(!h||h.dataset.u)return;h.dataset.u=1;
+  const b=h.nextElementSibling;
+  if(b&&b.tagName=='BUTTON'&&b.textContent.trim().startsWith('←')){
+   b.setAttribute('aria-label',b.textContent.trim().replace(/^←\s*/,'')+'に戻る');b.textContent='←';b.style.cssText='padding:6px 14px;font-size:18px;flex:none';
+   h.insertAdjacentElement('afterbegin',b);
+   for(let n=h.nextElementSibling;n&&n.tagName=='BR';n=h.nextElementSibling)n.remove();
+   h.style.display='flex';h.style.alignItems='center';h.style.gap='10px';
+   const t=h.querySelector('h1');if(t)t.style.cssText='flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap'}
+ }).observe(app,{childList:true});
  const r0=window.render,b0=window.badges;
  window.render=async function(){
   const keep=tab=='find'?($('s')?.value||''):'';
