@@ -106,3 +106,4 @@ const boot=()=>{
 };
 document.readyState=='loading'?addEventListener('DOMContentLoaded',boot):boot();
 })();
+document.head.append(Object.assign(document.createElement('script'),{src:'groups.js'}));
