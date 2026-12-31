@@ -10,11 +10,15 @@
 body{background:#14102a;color:#fff;font-family:sans-serif;overflow:hidden}
 canvas{display:block}
 .big{font-family:'Dela Gothic One',sans-serif}
-#hud{position:fixed;top:0;left:0;right:0;display:flex;justify-content:space-between;align-items:flex-start;padding:10px;pointer-events:none}
-.p{background:#000a;border:3px solid;border-radius:8px;padding:6px 14px;min-width:130px}
-.p b{font-size:34px;display:block}
+#hud{position:fixed;top:0;left:0;right:0;display:flex;justify-content:space-between;align-items:flex-start;padding:8px;pointer-events:none}
+.p{background:#000a;border:3px solid;border-radius:8px;padding:4px 12px;min-width:110px}
+.p b{font-size:28px;display:block}
 #p0{border-color:#4de1ff}#p1{border-color:#ff7ac6}
 #mid{text-align:center;color:#ffd21e}
+#tbl{position:fixed;top:96px;left:50%;transform:translateX(-50%);width:min(96vw,520px);border-collapse:collapse;background:#000c;text-align:center;font-size:14px;pointer-events:none}
+#tbl td,#tbl th{border:1px solid #ffd21e;padding:3px 2px;height:24px}
+#tbl th{color:#ffd21e}
+#tbl td.z{background:#ff2d4a}
 #panel{position:fixed;left:0;right:0;bottom:0;padding:12px;background:#000b;border-top:4px solid #ffd21e;text-align:center}
 #msg{margin-bottom:8px;font-size:17px}
 button,input{font:inherit;padding:9px 16px;border-radius:6px;border:0;margin:3px}
@@ -30,6 +34,7 @@ button.sel{background:#ff2d4a;color:#fff}
 </head>
 <body>
 <div id="hud"><div class="p" id="p0"></div><div id="mid" class="big"></div><div class="p" id="p1"></div></div>
+<table id="tbl" hidden></table>
 <div id="panel"><div id="msg"></div><div id="btns"></div></div>
 <div id="fx" class="big"></div>
 <div id="lobby">
@@ -37,7 +42,7 @@ button.sel{background:#ff2d4a;color:#fff}
 <div><input id="name" maxlength="10" placeholder="名前"></div>
 <div><button id="make">部屋を作る</button><button id="cpu">CPUと練習</button></div>
 <div><input id="code" maxlength="5" placeholder="部屋コード"><button id="join">参加する</button></div>
-<p>12脚のイスから1脚に電流を仕掛け合う。座って無事ならイスの番号が得点になり、そのイスは撤去。ビリビリなら得点は0点に戻り、イスは残る。<br>40点先取か、相手が3回ビリビリで勝ち。8回裏まで、または残り1脚になったら得点の多い方が勝ち。</p>
+<p>12脚のイスから1脚に電流を仕掛け合う。座って無事ならイスの番号が得点になり、そのイスは撤去。ビリビリなら得点は0点に戻り、イスは残る。<br>40点先取か、相手が3回ビリビリで勝ち。8回まで、または残り1脚になったら得点の多い方が勝ち。</p>
 </div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
@@ -79,7 +84,7 @@ function person(color){
 const men=[person(0x4de1ff),person(0xff7ac6)];
 function home(i){const u=men[i].userData;u.goal.set(i?2:-2,0,0);u.seat=false}
 home(0);home(1);men[0].position.x=-2;men[1].position.x=2;
-function sitOn(i,n){const c=chairs[n],u=men[i].userData;u.goal.copy(c.position);u.seat=true;u.yaw=c.rotation.y;u.face=Math.atan2(c.position.x,c.position.z)+Math.PI}
+function sitOn(i,n){const c=chairs[n],u=men[i].userData;u.goal.copy(c.position);u.seat=true;u.yaw=Math.atan2(-c.position.x,-c.position.z)}
 const bolts=new THREE.Group();scene.add(bolts);
 let shockUntil=0,shockWho=0,shockPos;
 function drawBolts(){
@@ -119,12 +124,14 @@ const rand=a=>a[Math.floor(Math.random()*a.length)];
 async function hash(s){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s));return[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}
 function send(type,data={}){if(ch)ch.send({type:'broadcast',event:'g',payload:{type,k:G?G.n:0,...data}});on({type,...data})}
 function start(){
- G={n:0,pts:[0,0],sh:[0,0],gone:new Set(),phase:'trap',pick:0,h:'',over:''};secret=null;
+ G={n:0,pts:[0,0],sh:[0,0],gone:new Set(),phase:'trap',pick:0,h:'',over:'',log:[[],[]],show:0,last:''};secret=null;
  chairs.forEach(c=>c&&(c.visible=true));home(0);home(1);$('fx').textContent='';draw();cpu();
 }
 function on(e){
  if(e.type==='again')return start();
- if(!G||(e.k!==undefined&&e.k!==G.n))return;
+ if(!G)return;
+ if(e.k>G.n){const g=G;setTimeout(()=>G===g&&on(e),400);return}
+ if(e.k!==undefined&&e.k!==G.n)return;
  if(e.type==='trap'&&G.phase==='trap'){G.h=e.h;G.phase='sit';G.pick=0;tone(220,.3,'triangle')}
  else if(e.type==='peek'&&G.phase==='sit'&&!G.gone.has(e.c)){G.pick=e.c;sitOn(att(),e.c)}
  else if(e.type==='sit'&&G.phase==='sit'&&!G.gone.has(e.c)){G.pick=e.c;G.phase='switch';sitOn(att(),e.c);tone(110,1.2,'sine')}
@@ -140,11 +147,12 @@ async function reveal(e){
  const a=att(),d=def(),hit=e.c===G.pick;
  if(hit){G.sh[a]++;G.pts[a]=0;shockWho=a;shockPos=chairs[G.pick].position;shockUntil=performance.now()+2600;$('fx').textContent='ビリビリ!!';tone(300,2.5,'sawtooth',true);navigator.vibrate&&navigator.vibrate([200,50,200,50,600])}
  else{G.pts[a]+=G.pick;G.gone.add(G.pick);$('fx').textContent='セーフ！ +'+G.pick;[523,659,784].forEach((f,i)=>setTimeout(()=>tone(f,.4,'square'),i*120))}
+ G.show=e.c;G.log[a].push(hit?'⚡':G.pick);G.last='電流は'+e.c+'番のイスに仕掛けられていました';
  draw();
- await new Promise(r=>setTimeout(r,3000));
+ await new Promise(r=>setTimeout(r,4500));
  if(G!==game)return;
  if(!hit)chairs[G.pick].visible=false;
- home(a);$('fx').textContent='';
+ home(a);$('fx').textContent='';G.show=0;
  let w=null;
  if(G.pts[a]>=40)w=a;else if(G.sh[a]>=3)w=d;else if(left().length<=1||G.n>=15)w=G.pts[0]===G.pts[1]?-1:(G.pts[0]>G.pts[1]?0:1);
  if(w!==null){G.phase='over';G.over=w<0?'引き分け':names[w]+' の勝ち！';$('fx').textContent=G.over}
@@ -166,18 +174,28 @@ function choose(c){
  if(G.phase==='trap'&&def()===me){G.pick=c;draw()}
  else if(G.phase==='sit'&&att()===me)send('peek',{c});
 }
+function table(){
+ const t=$('tbl');t.hidden=!(G.log[0].length);t.innerHTML='';
+ const row=(tag,head,cells)=>{const r=t.insertRow();[head,...cells].forEach(v=>{const c=document.createElement(tag);c.textContent=v;if(v==='⚡')c.className='z';r.append(c)})};
+ const i=[0,1,2,3,4,5,6,7];
+ row('th','回',[...i.map(k=>k+1),'計']);
+ [0,1].forEach(p=>row('td',(p?'後攻 ':'先攻 ')+names[p],[...i.map(k=>G.log[p][k]??''),G.pts[p]]));
+}
 function draw(){
  [0,1].forEach(i=>$('p'+i).innerHTML='<span></span><b class="big">'+G.pts[i]+'点</b>'+'⚡'.repeat(G.sh[i])+'・'.repeat(3-G.sh[i]));
  [0,1].forEach(i=>$('p'+i).querySelector('span').textContent=names[i]+(i===me?'（あなた）':''));
  $('mid').textContent=(Math.floor(G.n/2)+1)+'回'+(G.n%2?'裏':'表');
- chairs.forEach((c,n)=>c&&c.userData.m.emissive.setHex(G.phase==='trap'&&def()===me&&G.pick===n?0xaa0022:0));
+ table();
+ chairs.forEach((c,n)=>c&&c.userData.m.emissive.setHex(G.show===n?0xff0022:(G.phase==='trap'&&def()===me&&G.pick===n?0xaa0022:0)));
  $('btns').innerHTML='';
  const A=att()===me,p=G.phase;let m='';
  const list=()=>left().forEach(n=>{const b=button(n,()=>choose(n));if(G.pick===n)b.className='sel'});
- if(p==='trap'){if(A)m=names[def()]+' が電流を仕掛けています…';else{m='相手に見えないように、電流を仕掛けるイスを選んでください';list();if(G.pick)button(G.pick+'番に仕掛ける',()=>{const c=G.pick;$('btns').innerHTML='';trap(c)})}}
+ if(p==='trap'){if(A)m=names[def()]+' が電流を仕掛けています…';else{m='相手に見えないように、電流を仕掛けるイスを選んでください';list();if(G.pick)button(G.pick+'番に仕掛ける',()=>{const c=G.pick;$('btns').innerHTML='';trap(c)})}
+  if(G.last)m='前回の'+G.last+'。'+m}
  if(p==='sit'){if(A){m='座るイスを選んでください';list();if(G.pick)button(G.pick+'番に決めた！',()=>send('sit',{c:G.pick}))}else m='仕掛けは'+(secret?secret.c:'?')+'番。'+names[att()]+' がイスを選んでいます…'}
  if(p==='switch'){if(A)m=G.pick+'番に座りました。覚悟はいいですか…';else{m=names[att()]+' が'+G.pick+'番に座りました。スイッチを押してください';button('⚡ 電流スイッチ',()=>{$('btns').innerHTML='';send('zap',secret)},'zap')}}
- if(p==='over'){m=G.over;button('もう一度対戦',()=>send('again'))}
+ if(p==='anim'&&G.show)m=G.last;
+ if(p==='over'){m=G.over+'　最後の'+G.last;button('もう一度対戦',()=>send('again'))}
  $('msg').textContent=m;
 }
 const ray=new THREE.Raycaster();
