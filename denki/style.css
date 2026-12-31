@@ -1,0 +1,37 @@
+*{box-sizing:border-box;margin:0}
+body{background:#14102a;color:#fff;font-family:sans-serif;overflow:hidden}
+canvas{display:block}
+.big{font-family:'Dela Gothic One',sans-serif}
+#hud{position:fixed;top:0;left:0;right:0;display:flex;justify-content:space-between;align-items:flex-start;padding:8px;pointer-events:none;z-index:2}
+.p{background:#000a;border:3px solid #4de1ff;border-radius:8px;padding:4px 12px;min-width:110px}
+.p b{font-size:28px;display:block}
+#p1{border-color:#ff7ac6}
+#mid{color:#ffd21e}
+#tbl{position:fixed;top:30%;left:50%;transform:translateX(-50%);width:min(96vw,620px);border-collapse:collapse;background:#000e;text-align:center;font-size:16px;z-index:3}
+#tbl td,#tbl th{border:2px solid #ffd21e;padding:6px 2px}
+#tbl th{color:#ffd21e}
+#tbl td.z{background:#ff2d4a;font-size:20px}
+#tbl td.new{outline:4px solid #fff;outline-offset:-4px}
+#panel{position:fixed;left:0;right:0;bottom:0;padding:12px;background:#000b;border-top:4px solid #ffd21e;text-align:center;z-index:2}
+#msg{margin-bottom:8px;font-size:17px}
+button,input{font:inherit;padding:9px 16px;border-radius:6px;border:0;margin:3px}
+button{background:#ffd21e;color:#14102a;font-weight:bold;cursor:pointer}
+button:focus-visible{outline:3px solid #4de1ff}
+button.sel{background:#ff2d4a;color:#fff}
+#zap{background:#ff2d4a;color:#fff;font-size:24px}
+#lobby{position:fixed;inset:0;display:grid;place-content:center;text-align:center;background:#14102aee;padding:16px;z-index:5}
+#lobby h1{font-size:clamp(36px,8vw,72px);color:#ffd21e;margin-bottom:16px}
+#lobby p{max-width:34em;margin:12px auto;line-height:1.7;font-size:14px}
+#fx{position:fixed;inset:0;pointer-events:none;display:flex;flex-direction:column;align-items:center;padding-top:15vh;text-align:center;text-shadow:0 4px 0 #000,0 0 18px #000;z-index:1}
+#fx b{font-size:clamp(52px,13vw,150px);line-height:1.2;font-weight:400}
+#fx span{font-size:clamp(22px,5vw,46px)}
+#fx.wait b{color:#fff}
+#fx.shock{background:radial-gradient(circle,transparent 25%,#ff0030cc);box-shadow:inset 0 0 0 14px #ffe600;animation:pulse .4s infinite alternate}
+#fx.shock b{color:#ffe600;animation:shake .08s infinite alternate}
+#fx.safe{background:radial-gradient(circle,transparent 30%,#00b86bbb);box-shadow:inset 0 0 0 14px #6dffb0}
+#fx.safe b{color:#6dffb0;animation:pop .5s ease-out}
+#fx.end b{color:#ffd21e;font-size:clamp(36px,8vw,90px)}
+@keyframes pulse{to{box-shadow:inset 0 0 0 26px #fff}}
+@keyframes shake{from{transform:translate(-8px,3px) rotate(-3deg)}to{transform:translate(8px,-3px) rotate(3deg)}}
+@keyframes pop{from{transform:scale(.2)}70%{transform:scale(1.25)}}
+@media (prefers-reduced-motion:reduce){#fx,#fx b{animation:none!important}}

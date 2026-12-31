@@ -5,227 +5,23 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>電気イス対決</title>
 <link href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&display=swap" rel="stylesheet">
-<style>
-*{box-sizing:border-box;margin:0}
-body{background:#14102a;color:#fff;font-family:sans-serif;overflow:hidden}
-canvas{display:block}
-.big{font-family:'Dela Gothic One',sans-serif}
-#hud{position:fixed;top:0;left:0;right:0;display:flex;justify-content:space-between;align-items:flex-start;padding:8px;pointer-events:none}
-.p{background:#000a;border:3px solid;border-radius:8px;padding:4px 12px;min-width:110px}
-.p b{font-size:28px;display:block}
-#p0{border-color:#4de1ff}#p1{border-color:#ff7ac6}
-#mid{text-align:center;color:#ffd21e}
-#tbl{position:fixed;top:96px;left:50%;transform:translateX(-50%);width:min(96vw,520px);border-collapse:collapse;background:#000c;text-align:center;font-size:14px;pointer-events:none}
-#tbl td,#tbl th{border:1px solid #ffd21e;padding:3px 2px;height:24px}
-#tbl th{color:#ffd21e}
-#tbl td.z{background:#ff2d4a}
-#panel{position:fixed;left:0;right:0;bottom:0;padding:12px;background:#000b;border-top:4px solid #ffd21e;text-align:center}
-#msg{margin-bottom:8px;font-size:17px}
-button,input{font:inherit;padding:9px 16px;border-radius:6px;border:0;margin:3px}
-button{background:#ffd21e;color:#14102a;font-weight:bold;cursor:pointer}
-button:focus-visible{outline:3px solid #4de1ff}
-button.sel{background:#ff2d4a;color:#fff}
-#zap{background:#ff2d4a;color:#fff;font-size:24px}
-#lobby{position:fixed;inset:0;display:grid;place-content:center;text-align:center;background:#14102aee;padding:16px}
-#lobby h1{font-size:clamp(36px,8vw,72px);color:#ffd21e;margin-bottom:16px}
-#lobby p{max-width:34em;margin:12px auto;line-height:1.7;font-size:14px}
-#fx{position:fixed;inset:0;pointer-events:none;display:grid;place-items:center;font-size:clamp(40px,11vw,130px);color:#ffd21e;text-shadow:0 0 20px #000,5px 5px 0 #ff2d4a;text-align:center}
-</style>
+<link href="style.css" rel="stylesheet">
 </head>
 <body>
 <div id="hud"><div class="p" id="p0"></div><div id="mid" class="big"></div><div class="p" id="p1"></div></div>
+<div id="fx" class="big"></div>
 <table id="tbl" hidden></table>
 <div id="panel"><div id="msg"></div><div id="btns"></div></div>
-<div id="fx" class="big"></div>
 <div id="lobby">
 <h1 class="big">電気イス対決</h1>
 <div><input id="name" maxlength="10" placeholder="名前"></div>
 <div><button id="make">部屋を作る</button><button id="cpu">CPUと練習</button></div>
 <div><input id="code" maxlength="5" placeholder="部屋コード"><button id="join">参加する</button></div>
-<p>12脚のイスから1脚に電流を仕掛け合う。座って無事ならイスの番号が得点になり、そのイスは撤去。ビリビリなら得点は0点に戻り、イスは残る。<br>40点先取か、相手が3回ビリビリで勝ち。8回まで、または残り1脚になったら得点の多い方が勝ち。</p>
+<p>12脚のイスから1脚に電流を仕掛け合う。セーフならイスの番号が得点になり、そのイスは撤去。ビリビリなら得点は0点に戻り、イスは残る。<br>40点先取か、相手が3回ビリビリで勝ち。8回まで、または残り1脚になったら得点の多い方が勝ち。</p>
 </div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-<script>
-const $=id=>document.getElementById(id);
-const calm=matchMedia('(prefers-reduced-motion: reduce)').matches;
-// ---------- 3D ----------
-const R=new THREE.WebGLRenderer({antialias:true});
-document.body.prepend(R.domElement);
-const scene=new THREE.Scene();scene.background=new THREE.Color(0x14102a);
-const cam=new THREE.PerspectiveCamera(45,1,.1,100);
-function resize(){R.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;cam.fov=cam.aspect<1?75:45;cam.updateProjectionMatrix()}
-onresize=resize;resize();
-scene.add(new THREE.HemisphereLight(0xffffff,0x221144,.8));
-const spot=new THREE.PointLight(0xffe9a0,.8);spot.position.set(0,9,0);scene.add(spot);
-const mat=c=>new THREE.MeshStandardMaterial({color:c});
-function box(g,w,h,d,m,x,y,z){const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,z);g.add(o);return o}
-const floor=new THREE.Mesh(new THREE.CylinderGeometry(9,9,.3,48),mat(0x2b2350));floor.position.y=-.15;scene.add(floor);
-const ring=new THREE.Mesh(new THREE.TorusGeometry(9,.12,8,64),new THREE.MeshBasicMaterial({color:0xffd21e}));ring.rotation.x=Math.PI/2;scene.add(ring);
-function label(n){const c=document.createElement('canvas');c.width=c.height=128;const x=c.getContext('2d');x.fillStyle='#ffd21e';x.beginPath();x.arc(64,64,60,0,7);x.fill();x.fillStyle='#14102a';x.font='bold 70px sans-serif';x.textAlign='center';x.textBaseline='middle';x.fillText(n,64,68);const s=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c)}));s.scale.set(.8,.8,1);return s}
-const chairs=[];
-for(let n=1;n<=12;n++){
- const g=new THREE.Group(),m=mat(0x9a6a3a),a=(n-1)/12*Math.PI*2-Math.PI/2;
- box(g,1.2,.2,1.2,m,0,.9,0);box(g,1.2,1.5,.2,m,0,1.7,-.5);
- for(const x of[-.5,.5])for(const z of[-.5,.5])box(g,.18,.9,.18,m,x,.45,z);
- const l=label(n);l.position.set(0,2.95,-.5);g.add(l);
- g.position.set(Math.cos(a)*6,0,Math.sin(a)*6);g.lookAt(0,0,0);
- g.userData={n,m};g.traverse(o=>o.userData.chair=n);scene.add(g);chairs[n]=g;
-}
-function person(color){
- const g=new THREE.Group(),m=mat(color),skin=mat(0xf2c49b),dark=mat(0x333355);
- box(g,.8,1,.45,m,0,1.55,0);
- const h=new THREE.Mesh(new THREE.SphereGeometry(.38,20,16),skin);h.position.y=2.45;g.add(h);
- const legs=[],arms=[];
- for(const x of[-.22,.22]){const p=new THREE.Group();p.position.set(x,1.05,0);box(p,.28,1,.3,dark,0,-.5,0);g.add(p);legs.push(p)}
- for(const x of[-.55,.55]){const p=new THREE.Group();p.position.set(x,2,0);box(p,.2,.9,.2,m,0,-.4,0);g.add(p);arms.push(p)}
- g.userData={legs,arms,m,goal:new THREE.Vector3(),seat:false};scene.add(g);return g;
-}
-const men=[person(0x4de1ff),person(0xff7ac6)];
-function home(i){const u=men[i].userData;u.goal.set(i?2:-2,0,0);u.seat=false}
-home(0);home(1);men[0].position.x=-2;men[1].position.x=2;
-function sitOn(i,n){const c=chairs[n],u=men[i].userData;u.goal.copy(c.position);u.seat=true;u.yaw=Math.atan2(-c.position.x,-c.position.z)}
-const bolts=new THREE.Group();scene.add(bolts);
-let shockUntil=0,shockWho=0,shockPos;
-function drawBolts(){
- bolts.children.forEach(l=>l.geometry.dispose());bolts.clear();
- for(let k=0;k<9;k++){const pts=[],a=Math.random()*7;
-  for(let j=0;j<7;j++)pts.push(new THREE.Vector3(shockPos.x+Math.cos(a)*j*.35+Math.random()*.5-.25,1+j*Math.random()*.6,shockPos.z+Math.sin(a)*j*.35+Math.random()*.5-.25));
-  bolts.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts),new THREE.LineBasicMaterial({color:k%2?0xffee55:0x88eeff})))}
-}
-function loop(t){
- requestAnimationFrame(loop);
- const shocking=t<shockUntil;
- men.forEach((p,i)=>{const u=p.userData,d=u.goal.clone().sub(p.position);d.y=0;const dist=d.length();
-  let swing=0,bend=0,y=0;
-  if(dist>.08){p.position.add(d.normalize().multiplyScalar(Math.min(.09,dist)));p.rotation.y=Math.atan2(d.x,d.z);swing=Math.sin(t/90)*.7}
-  else if(u.seat){p.rotation.y=u.yaw;bend=-1.5;y=.05}
-  else p.rotation.y=0;
-  p.position.y=y;u.m.emissive.setHex(0);
-  u.legs[0].rotation.x=bend||swing;u.legs[1].rotation.x=bend||-swing;
-  u.arms.forEach((a,k)=>{a.rotation.x=k?swing:-swing;a.rotation.z=0});
-  if(shocking&&i===shockWho){p.position.y=Math.random()*.7;u.arms.forEach((a,k)=>a.rotation.z=(k?1:-1)*(1.5+Math.random()*1.5));u.legs.forEach(l=>l.rotation.x=Math.random()*2-1.5);u.m.emissive.setHex(Math.random()<.5?0xffee55:0)}
- });
- const s=shocking&&!calm?.35:0;
- cam.position.set((Math.random()-.5)*s,11+(Math.random()-.5)*s,15);cam.lookAt(0,0,.5);
- if(shocking)drawBolts();else if(bolts.children.length)bolts.clear();
- spot.color.setHex(shocking&&!calm&&Math.floor(t/120)%2?0x66ccff:0xffe9a0);
- R.render(scene,cam);
-}
-requestAnimationFrame(loop);
-// ---------- 音 ----------
-let ac;
-function tone(f,dur,type,jitter){if(!ac)return;const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime;o.type=type;o.frequency.setValueAtTime(f,t);if(jitter)for(let i=0;i<dur;i+=.03)o.frequency.setValueAtTime(60+Math.random()*f*6,t+i);g.gain.setValueAtTime(.15,t);g.gain.exponentialRampToValueAtTime(.001,t+dur);o.connect(g).connect(ac.destination);o.start();o.stop(t+dur)}
-// ---------- ゲーム ----------
-let G,me=0,solo=false,ch=null,names=['',''],secret=null,myName='';
-const att=()=>G.n%2, def=()=>1-G.n%2;
-const left=()=>[1,2,3,4,5,6,7,8,9,10,11,12].filter(n=>!G.gone.has(n));
-const rand=a=>a[Math.floor(Math.random()*a.length)];
-async function hash(s){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s));return[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}
-function send(type,data={}){if(ch)ch.send({type:'broadcast',event:'g',payload:{type,k:G?G.n:0,...data}});on({type,...data})}
-function start(){
- G={n:0,pts:[0,0],sh:[0,0],gone:new Set(),phase:'trap',pick:0,h:'',over:'',log:[[],[]],show:0,last:''};secret=null;
- chairs.forEach(c=>c&&(c.visible=true));home(0);home(1);$('fx').textContent='';draw();cpu();
-}
-function on(e){
- if(e.type==='again')return start();
- if(!G)return;
- if(e.k>G.n){const g=G;setTimeout(()=>G===g&&on(e),400);return}
- if(e.k!==undefined&&e.k!==G.n)return;
- if(e.type==='trap'&&G.phase==='trap'){G.h=e.h;G.phase='sit';G.pick=0;tone(220,.3,'triangle')}
- else if(e.type==='peek'&&G.phase==='sit'&&!G.gone.has(e.c)){G.pick=e.c;sitOn(att(),e.c)}
- else if(e.type==='sit'&&G.phase==='sit'&&!G.gone.has(e.c)){G.pick=e.c;G.phase='switch';sitOn(att(),e.c);tone(110,1.2,'sine')}
- else if(e.type==='zap'&&G.phase==='switch'){reveal(e);return}
- draw();cpu();
-}
-async function reveal(e){
- const game=G;G.phase='anim';draw();
- if(await hash(e.c+':'+e.salt)!==G.h){$('msg').textContent='仕掛けの確認に失敗しました。部屋を作り直してください';return}
- $('fx').textContent='スイッチオン…';tone(80,1.5,'sawtooth');
- await new Promise(r=>setTimeout(r,1800));
- if(G!==game)return;
- const a=att(),d=def(),hit=e.c===G.pick;
- if(hit){G.sh[a]++;G.pts[a]=0;shockWho=a;shockPos=chairs[G.pick].position;shockUntil=performance.now()+2600;$('fx').textContent='ビリビリ!!';tone(300,2.5,'sawtooth',true);navigator.vibrate&&navigator.vibrate([200,50,200,50,600])}
- else{G.pts[a]+=G.pick;G.gone.add(G.pick);$('fx').textContent='セーフ！ +'+G.pick;[523,659,784].forEach((f,i)=>setTimeout(()=>tone(f,.4,'square'),i*120))}
- G.show=e.c;G.log[a].push(hit?'⚡':G.pick);G.last='電流は'+e.c+'番のイスに仕掛けられていました';
- draw();
- await new Promise(r=>setTimeout(r,4500));
- if(G!==game)return;
- if(!hit)chairs[G.pick].visible=false;
- home(a);$('fx').textContent='';G.show=0;
- let w=null;
- if(G.pts[a]>=40)w=a;else if(G.sh[a]>=3)w=d;else if(left().length<=1||G.n>=15)w=G.pts[0]===G.pts[1]?-1:(G.pts[0]>G.pts[1]?0:1);
- if(w!==null){G.phase='over';G.over=w<0?'引き分け':names[w]+' の勝ち！';$('fx').textContent=G.over}
- else{G.n++;G.phase='trap';G.pick=0;secret=null}
- draw();cpu();
-}
-async function trap(c){const salt=Math.random().toString(36).slice(2)+Math.random().toString(36).slice(2);const s={c,salt};const h=await hash(c+':'+salt);secret=s;send('trap',{h})}
-function cpu(){
- if(!solo||G.phase==='over'||G.phase==='anim')return;
- const game=G,n=G.n,ph=G.phase;
- setTimeout(()=>{if(G!==game||G.n!==n||G.phase!==ph)return;
-  if(ph==='trap'&&def()===1)trap(rand(left()));
-  else if(ph==='sit'&&att()===1)send('sit',{c:rand(left())});
-  else if(ph==='switch'&&def()===1)send('zap',secret)},1500);
-}
-function button(text,fn,id){const b=document.createElement('button');b.textContent=text;b.onclick=fn;if(id)b.id=id;$('btns').append(b);return b}
-function choose(c){
- if(!G||G.gone.has(c))return;
- if(G.phase==='trap'&&def()===me){G.pick=c;draw()}
- else if(G.phase==='sit'&&att()===me)send('peek',{c});
-}
-function table(){
- const t=$('tbl');t.hidden=!(G.log[0].length);t.innerHTML='';
- const row=(tag,head,cells)=>{const r=t.insertRow();[head,...cells].forEach(v=>{const c=document.createElement(tag);c.textContent=v;if(v==='⚡')c.className='z';r.append(c)})};
- const i=[0,1,2,3,4,5,6,7];
- row('th','回',[...i.map(k=>k+1),'計']);
- [0,1].forEach(p=>row('td',(p?'後攻 ':'先攻 ')+names[p],[...i.map(k=>G.log[p][k]??''),G.pts[p]]));
-}
-function draw(){
- [0,1].forEach(i=>$('p'+i).innerHTML='<span></span><b class="big">'+G.pts[i]+'点</b>'+'⚡'.repeat(G.sh[i])+'・'.repeat(3-G.sh[i]));
- [0,1].forEach(i=>$('p'+i).querySelector('span').textContent=names[i]+(i===me?'（あなた）':''));
- $('mid').textContent=(Math.floor(G.n/2)+1)+'回'+(G.n%2?'裏':'表');
- table();
- chairs.forEach((c,n)=>c&&c.userData.m.emissive.setHex(G.show===n?0xff0022:(G.phase==='trap'&&def()===me&&G.pick===n?0xaa0022:0)));
- $('btns').innerHTML='';
- const A=att()===me,p=G.phase;let m='';
- const list=()=>left().forEach(n=>{const b=button(n,()=>choose(n));if(G.pick===n)b.className='sel'});
- if(p==='trap'){if(A)m=names[def()]+' が電流を仕掛けています…';else{m='相手に見えないように、電流を仕掛けるイスを選んでください';list();if(G.pick)button(G.pick+'番に仕掛ける',()=>{const c=G.pick;$('btns').innerHTML='';trap(c)})}
-  if(G.last)m='前回の'+G.last+'。'+m}
- if(p==='sit'){if(A){m='座るイスを選んでください';list();if(G.pick)button(G.pick+'番に決めた！',()=>send('sit',{c:G.pick}))}else m='仕掛けは'+(secret?secret.c:'?')+'番。'+names[att()]+' がイスを選んでいます…'}
- if(p==='switch'){if(A)m=G.pick+'番に座りました。覚悟はいいですか…';else{m=names[att()]+' が'+G.pick+'番に座りました。スイッチを押してください';button('⚡ 電流スイッチ',()=>{$('btns').innerHTML='';send('zap',secret)},'zap')}}
- if(p==='anim'&&G.show)m=G.last;
- if(p==='over'){m=G.over+'　最後の'+G.last;button('もう一度対戦',()=>send('again'))}
- $('msg').textContent=m;
-}
-const ray=new THREE.Raycaster();
-R.domElement.onclick=e=>{ray.setFromCamera({x:e.clientX/innerWidth*2-1,y:1-e.clientY/innerHeight*2},cam);const h=ray.intersectObjects(chairs.filter(c=>c&&c.visible),true)[0];if(h&&h.object.userData.chair)choose(h.object.userData.chair)};
-// ---------- 対戦部屋 ----------
-const db=window.supabase.createClient('https://qrrfugnbydfbhttpksmy.supabase.co','sb_publishable_8Hnr3lplJDO4hPcN5vAMBw_q2PKmt9p');
-function ready(){myName=$('name').value.trim()||'ゲスト';ac=ac||new(window.AudioContext||window.webkitAudioContext)()}
-function open(code,host){
- ready();me=host?0:1;let began=false;const joined=Date.now();
- $('lobby').style.display='none';
- const url=location.origin+location.pathname+'?r='+code;
- $('msg').textContent=host?'部屋コード '+code+' を友達に伝えてください':'接続中…';
- $('btns').innerHTML='';if(host)button('招待リンクをコピー',()=>navigator.clipboard.writeText(url));
- const key=Math.random().toString(36).slice(2);
- ch=db.channel('denki-'+code,{config:{presence:{key}}});
- ch.on('broadcast',{event:'g'},({payload})=>on(payload));
- ch.on('presence',{event:'sync'},()=>{
-  const all=Object.values(ch.presenceState()).map(a=>a[0]).sort((a,b)=>a.t-b.t);
-  if(!began){
-   const h=all.find(p=>p.host),g=all.find(p=>!p.host);
-   if(!host&&g&&g.id!==key){alert('この部屋は満員です');location.href=location.pathname;return}
-   if(h&&g){began=true;names=[h.name,g.name];start()}
-  }else if(all.filter(p=>p.id===key||p.host!==host).length<2)$('msg').textContent='相手の接続が切れました。再読み込みして部屋を作り直してください';
- });
- ch.subscribe(s=>{if(s==='SUBSCRIBED')ch.track({id:key,name:myName,host,t:joined});else if(s==='CHANNEL_ERROR'||s==='TIMED_OUT')$('msg').textContent='接続できません。少し待って再読み込みしてください'});
-}
-$('make').onclick=()=>open(Math.random().toString(36).slice(2,7).toUpperCase(),true);
-$('join').onclick=()=>{const c=$('code').value.trim().toUpperCase();if(c)open(c,false)};
-$('cpu').onclick=()=>{ready();solo=true;me=0;names=[myName,'CPU'];$('lobby').style.display='none';start()};
-$('code').value=new URLSearchParams(location.search).get('r')||'';
-</script>
+<script src="scene.js?v=3"></script>
+<script src="game.js?v=3"></script>
 </body>
 </html>
