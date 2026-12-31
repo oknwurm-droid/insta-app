@@ -18,7 +18,10 @@ button,input{font:inherit;padding:9px 16px;border-radius:6px;border:0;margin:3px
 button{background:#ffd21e;color:#14102a;font-weight:bold;cursor:pointer}
 button:focus-visible{outline:3px solid #4de1ff}
 button.sel{background:#ff2d4a;color:#fff}
-#zap{background:#ff2d4a;color:#fff;font-size:24px}
+/* 電流ボタン：押せる時だけ画面下部に大きく表示 */
+body>button{top:auto!important;bottom:calc(14px + env(safe-area-inset-bottom,0px))!important;transform:translateX(-50%)!important;width:min(94vw,560px)!important;height:140px!important;margin:0;border-radius:24px!important;font-size:40px!important;font-family:'Dela Gothic One',sans-serif}
+body>button:active{transform:translateX(-50%) translateY(6px)!important}
+body>button:disabled{display:none!important}
 #lobby{position:fixed;inset:0;display:grid;place-content:center;text-align:center;background:#14102aee;padding:16px;z-index:5}
 #lobby h1{font-size:clamp(36px,8vw,72px);color:#ffd21e;margin-bottom:16px}
 #lobby p{max-width:34em;margin:12px auto;line-height:1.7;font-size:14px}
