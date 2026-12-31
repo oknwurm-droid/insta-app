@@ -6,8 +6,35 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
 async function hash(s){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s));return[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}
 function send(type,data={}){if(ch)ch.send({type:'broadcast',event:'g',payload:{type,k:G?G.n:0,...data}});on({type,...data})}
 function banner(cls,title,sub){const f=$('fx');f.className='big '+cls;f.innerHTML='';if(!title)return;const b=document.createElement('b'),s=document.createElement('span');b.textContent=title;s.textContent=sub||'';f.append(b,s)}
+
+// 中央の黄色いボタン（3D台座と画面中央の押しボタン）
+const base=new THREE.Mesh(new THREE.CylinderGeometry(1,1.2,.6,32),mat(0x333355));base.position.y=.3;scene.add(base);
+const dome=new THREE.Mesh(new THREE.CylinderGeometry(.7,.75,.5,32),mat(0xffd21e));dome.position.y=.8;scene.add(dome);
+const wave=new THREE.Mesh(new THREE.TorusGeometry(1,.09,8,48),glow(0xffee33));wave.rotation.x=Math.PI/2;wave.position.y=.2;wave.visible=false;scene.add(wave);
+const wire=new THREE.Group();scene.add(wire);
+const big=document.createElement('button');big.hidden=true;
+big.style.cssText='position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:150px;height:150px;border-radius:50%;border:10px solid #7a5c00;font-size:22px;z-index:3;color:#14102a';
+document.body.append(big);
+big.onclick=()=>{if(G.phase!=='switch'||def()!==me)return;big.disabled=true;send('zap',secret)};
+let charge=0,chargeChair=0,lastWire=0;
+function buttonLoop(t){
+ requestAnimationFrame(buttonLoop);
+ const ready=G&&G.phase==='switch';
+ dome.position.y=G&&G.phase==='anim'?.62:.8;
+ dome.material.emissive.setHex(ready&&Math.floor(t/400)%2?0x996600:0);
+ if(!big.hidden&&!big.disabled&&!calm)big.style.boxShadow='0 0 '+(30+Math.sin(t/150)*20)+'px 12px #ffd21e';else big.style.boxShadow='0 8px 0 #000';
+ const p=charge?(t-charge)/2400:1;
+ if(p>=1){charge=0;wave.visible=false;wire.clear();return}
+ wave.visible=true;const s=1+(p*3%1)*6;wave.scale.set(s,s,1);
+ if(t-lastWire<60)return;lastWire=t;wire.clear();
+ const end=chairs[chargeChair].position;let a=new THREE.Vector3(0,1,0);
+ for(let j=1;j<=12&&j/12<=p+.1;j++){const q=new THREE.Vector3(end.x*j/12+Math.random()*.6-.3,.5+Math.random()*.9,end.z*j/12+Math.random()*.6-.3),d=q.clone().sub(a),o=new THREE.Mesh(seg,boltMats[j%3]);
+  o.position.copy(a).addScaledVector(d,.5);o.scale.y=d.length();o.quaternion.setFromUnitVectors(up,d.normalize());wire.add(o);a=q}
+}
+requestAnimationFrame(buttonLoop);
+
 function start(){
- G={n:0,pts:[0,0],sh:[0,0],gone:new Set(),phase:'trap',pick:0,h:'',over:'',log:[[],[]],show:0,last:'',tbl:false};secret=null;
+ G={n:0,pts:[0,0],sh:[0,0],gone:new Set(),phase:'trap',pick:0,h:'',over:'',log:[[],[]],show:0,last:'',tbl:false};secret=null;charge=0;
  chairs.forEach(c=>c&&(c.visible=true));home(0);home(1);stopFx();banner('');draw();cpu();
 }
 function on(e){
@@ -16,16 +43,23 @@ function on(e){
  if(e.k>G.n){const g=G;setTimeout(()=>G===g&&on(e),400);return}
  if(e.k!==undefined&&e.k!==G.n)return;
  if(e.type==='trap'&&G.phase==='trap'){G.h=e.h;G.phase='sit';G.pick=0;tone(220,.3,'triangle')}
- else if(e.type==='peek'&&G.phase==='sit'&&!G.gone.has(e.c)){G.pick=e.c;sitOn(att(),e.c)}
- else if(e.type==='sit'&&G.phase==='sit'&&!G.gone.has(e.c)){G.pick=e.c;G.phase='switch';sitOn(att(),e.c);tone(110,1.2,'sine')}
+ else if(e.type==='peek'&&G.phase==='sit'&&!G.gone.has(e.c)){G.pick=e.c;sitOn(att(),e.c);tone(330,.15,'triangle')}
+ else if(e.type==='unpeek'&&G.phase==='sit'){G.pick=0;home(att())}
+ else if(e.type==='sit'&&G.phase==='sit'&&!G.gone.has(e.c)){G.pick=e.c;G.phase='switch';sitOn(att(),e.c);thunder()}
  else if(e.type==='zap'&&G.phase==='switch'){reveal(e);return}
  draw();cpu();
 }
+function thunder(){
+ banner('end','ファイナルサンダー！',names[att()]+'は'+G.pick+'番で決定');
+ tone(70,1.4,'sawtooth',true);tone(50,1.6,'sine');
+ if(!calm)$('fx').animate([{background:'#fff8'},{background:'transparent'}],{duration:700});
+ const g=G,n=G.n;setTimeout(()=>{if(G===g&&G.n===n&&G.phase==='switch')banner('')},1800);
+}
 async function reveal(e){
- const game=G;G.phase='anim';draw();
+ const game=G;G.phase='anim';banner('');draw();
  if(await hash(e.c+':'+e.salt)!==G.h){$('msg').textContent='仕掛けの確認に失敗しました。部屋を作り直してください';return}
  const a=att(),d=def();
- sitOn(a,G.pick);startFx('wait',a,G.pick);
+ chargeChair=G.pick;charge=performance.now();tone(200,.15,'square');navigator.vibrate&&navigator.vibrate(100);
  for(const n of[3,2,1]){banner('wait',String(n),'スイッチオン…');tone(70,.25,'sine');await wait(800);if(G!==game)return}
  const hit=e.c===G.pick,before=G.pts[a];
  startFx(hit?'shock':'safe',a,G.pick);
@@ -51,13 +85,13 @@ function cpu(){
  setTimeout(()=>{if(G!==game||G.n!==n||G.phase!==ph)return;
   if(ph==='trap'&&def()===1)trap(rand(left()));
   else if(ph==='sit'&&att()===1)send('sit',{c:rand(left())});
-  else if(ph==='switch'&&def()===1)send('zap',secret)},1500);
+  else if(ph==='switch'&&def()===1)send('zap',secret)},ph==='switch'?2500:1500);
 }
-function button(text,fn,id){const b=document.createElement('button');b.textContent=text;b.onclick=fn;if(id)b.id=id;$('btns').append(b);return b}
+function button(text,fn){const b=document.createElement('button');b.textContent=text;b.onclick=fn;$('btns').append(b);return b}
 function choose(c){
  if(!G||G.gone.has(c))return;
  if(G.phase==='trap'&&def()===me){G.pick=c;draw()}
- else if(G.phase==='sit'&&att()===me)send('peek',{c});
+ else if(G.phase==='sit'&&att()===me&&!G.pick)send('peek',{c});
 }
 function table(){
  const t=$('tbl');t.hidden=!G.tbl;t.innerHTML='';
@@ -73,10 +107,20 @@ function draw(){
  chairs.forEach((c,n)=>c&&c.userData.m.emissive.setHex(G.show===n?0xff0022:(G.phase==='trap'&&def()===me&&G.pick===n?0xaa0022:0)));
  $('btns').innerHTML='';
  const A=att()===me,p=G.phase;let m='';
+ big.hidden=!(p==='sit'||p==='switch');
+ big.disabled=!(p==='switch'&&!A);
+ big.style.background=big.disabled?'#a8912f':'#ffd21e';big.style.pointerEvents=big.disabled?'none':'auto';
+ big.textContent=big.disabled?'待機中':'⚡押す⚡';
  const list=()=>left().forEach(n=>{const b=button(n,()=>choose(n));if(G.pick===n)b.className='sel'});
  if(p==='trap'){if(A)m=names[def()]+' が電流を仕掛けています…';else{m='相手に見えないように、電流を仕掛けるイスを選んでください';list();if(G.pick)button(G.pick+'番に仕掛ける',()=>{const c=G.pick;$('btns').innerHTML='';trap(c)})}}
- if(p==='sit'){if(A){m='座るイスを選んでください';list();if(G.pick)button(G.pick+'番に決めた！',()=>send('sit',{c:G.pick}))}else m='仕掛けは'+(secret?secret.c:'?')+'番。'+names[att()]+' がイスを選んでいます…'}
- if(p==='switch'){if(A)m=G.pick+'番に座りました。覚悟はいいですか…';else{m=names[att()]+' が'+G.pick+'番に座りました。スイッチを押してください';button('⚡ 電流スイッチ',()=>{$('btns').innerHTML='';send('zap',secret)},'zap')}}
+ if(p==='sit'){
+  if(!A)m='仕掛けは'+(secret?secret.c:'?')+'番。'+names[att()]+(G.pick?' が'+G.pick+'番に座って迷っています…':' がイスを選んでいます…');
+  else if(!G.pick){m='座るイスを選んでください';list()}
+  else{m=G.pick+'番に座っています。これでいいですか？';
+   button('⚡ファイナルサンダー',()=>{const c=G.pick;$('btns').innerHTML='';send('sit',{c})});
+   button('変更する',()=>send('unpeek'))}
+ }
+ if(p==='switch')m=A?'相手がボタンを押すのを待っています…':'真ん中の黄色いボタンを押してください';
  if(p==='anim'&&G.show)m=G.last;
  if(p==='over'){m=G.over+'　最後の'+G.last;button('もう一度対戦',()=>send('again'))}
  $('msg').textContent=m;
