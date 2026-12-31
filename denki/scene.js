@@ -1,7 +1,7 @@
 const $=id=>document.getElementById(id);
 const calm=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const R=new THREE.WebGLRenderer({antialias:true});
-R.setPixelRatio(Math.min(devicePixelRatio,1.5));R.shadowMap.enabled=true;R.shadowMap.type=THREE.PCFSoftShadowMap;R.toneMapping=THREE.ACESFilmicToneMapping;R.toneMappingExposure=1.25;
+R.setPixelRatio(Math.min(devicePixelRatio,1.5));R.shadowMap.enabled=true;R.shadowMap.type=THREE.PCFSoftShadowMap;R.toneMapping=THREE.ACESFilmicToneMapping;R.toneMappingExposure=1.15;
 document.body.prepend(R.domElement);
 const scene=new THREE.Scene();scene.background=new THREE.Color(0x07060d);scene.fog=new THREE.Fog(0x07060d,24,55);
 const cam=new THREE.PerspectiveCamera(45,1,.1,100);
@@ -9,7 +9,7 @@ function resize(){R.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerH
 onresize=resize;resize();
 const hemi=new THREE.HemisphereLight(0xaab8ff,0x120a14,.55);scene.add(hemi);
 const spot=new THREE.SpotLight(0xffe9c0,1.2,50,.75,.6);spot.position.set(2,16,5);spot.castShadow=true;spot.shadow.mapSize.set(1024,1024);scene.add(spot);
-for(const[c,x]of[[0x3355ff,-14],[0xff3366,14]]){const l=new THREE.PointLight(c,.7,40);l.position.set(x,6,-6);scene.add(l)}
+for(const[c,x]of[[0x3355ff,-14],[0xff3366,14]]){const l=new THREE.PointLight(c,.6,40);l.position.set(x,6,-6);scene.add(l)}
 const mat=(c,o={})=>new THREE.MeshStandardMaterial({color:c,roughness:.6,...o});
 function put(g,geo,m,x,y,z){const o=new THREE.Mesh(geo,m);o.position.set(x,y,z);o.castShadow=o.receiveShadow=true;g.add(o);return o}
 const box=(g,w,h,d,m,x,y,z)=>put(g,new THREE.BoxGeometry(w,h,d),m,x,y,z);
@@ -31,22 +31,20 @@ const coneMat=new THREE.MeshBasicMaterial({color:0xfff0c8,transparent:true,opaci
 for(let i=0;i<7;i++){const a=Math.PI+i*Math.PI/6,x=Math.cos(a)*11,z=Math.sin(a)*11-2;ball(scene,.3,glow(0xfff3d0),x,9.7,z);
  const c=new THREE.Mesh(new THREE.CylinderGeometry(.2,1.8,10,20,1,true),coneMat);c.position.set(x*.85,5,z*.85);c.lookAt(x,10,z);c.rotateX(Math.PI/2);scene.add(c)}
 
-// イス
-const grain=tex(128,128,x=>{x.fillStyle='#b98550';x.fillRect(0,0,128,128);for(let i=0;i<70;i++){x.fillStyle='rgba(60,30,10,'+Math.random()*.35+')';x.fillRect(Math.random()*128,0,1+Math.random()*3,128)}});
-const leather=mat(0x2a1a14,{roughness:.45}),cable=mat(0x111114,{roughness:.4});
-function label(n){const s=new THREE.Sprite(new THREE.SpriteMaterial({map:tex(128,128,x=>{x.fillStyle='#14102a';x.beginPath();x.arc(64,64,60,0,7);x.fill();x.strokeStyle='#ffd21e';x.lineWidth=8;x.stroke();x.fillStyle='#ffd21e';x.font='bold 66px sans-serif';x.textAlign='center';x.textBaseline='middle';x.fillText(n,64,68)})}));s.scale.set(.85,.85,1);return s}
+// イス：白い箱型（紺の番号プレート、水色のライン）
+function plate(n){return new THREE.MeshBasicMaterial({transparent:true,map:tex(128,128,x=>{x.fillStyle='#14102a';x.beginPath();x.arc(64,64,62,0,7);x.fill();x.fillStyle='#ffd21e';x.font='bold 72px sans-serif';x.textAlign='center';x.textBaseline='middle';x.fillText(n,64,69)})})}
 const chairs=[];
 for(let n=1;n<=12;n++){
- const g=new THREE.Group(),m=mat(0xffffff,{map:grain,roughness:.5}),a=(n-1)/12*Math.PI*2-Math.PI/2;
- box(g,1.3,.18,1.2,m,0,.92,0);box(g,1.1,.08,1,leather,0,1.03,.02);
- for(const x of[-.56,.56]){box(g,.18,.9,.18,m,x,.45,.48);box(g,.18,2.7,.18,m,x,1.35,-.52);box(g,.2,.14,1.15,m,x,1.55,0);box(g,.14,.55,.14,m,x,1.25,.48);box(g,.24,.1,.22,leather,x,1.66,.25);ball(g,.09,steel,x,1.66,.56)}
- for(const y of[1.45,1.9,2.35])box(g,1,.28,.1,m,0,y,-.52);
- box(g,1.34,.2,.22,m,0,2.72,-.52);cyl(g,.2,.2,.08,steel,0,2.45,-.44).rotation.x=Math.PI/2;
- cyl(g,.06,.06,.3,steel,0,2.95,-.52);ball(g,.12,mat(0xaa2222,{emissive:0x440000}),0,3.12,-.52);
- const l=label(n);l.position.set(0,3.65,-.5);g.add(l);
+ const g=new THREE.Group(),m=mat(0xe6e9f2,{roughness:.35}),a=(n-1)/12*Math.PI*2-Math.PI/2,face=plate(n),round=new THREE.PlaneGeometry(.72,.72);
+ box(g,1.35,1,1.2,m,0,.52,0);
+ box(g,1.39,.07,1.24,glow(0x4de1ff),0,.06,0);
+ for(const x of[-.52,.52])box(g,.3,1.5,.26,m,x,1.75,-.47);
+ box(g,1.34,.62,.26,m,0,2.4,-.47);
+ put(g,round,face,0,2.4,-.335);
+ put(g,round,face,0,2.4,-.605).rotation.y=Math.PI;
+ put(g,round,face,0,.55,.605);
  g.position.set(Math.cos(a)*6,0,Math.sin(a)*6);g.lookAt(0,0,0);
  g.userData={n,m};g.traverse(o=>o.userData.chair=n);scene.add(g);chairs[n]=g;
- const w=box(scene,.09,.05,4.6,cable,Math.cos(a)*3.4,.03,Math.sin(a)*3.4);w.rotation.y=Math.PI/2-a;
 }
 
 // 人物
@@ -67,7 +65,8 @@ function person(color){
 const men=[person(0x1f7fa8),person(0xb03a78)];
 function home(i){const u=men[i].userData;u.goal.set(i?2:-2,0,0);u.seat=false}
 home(0);home(1);men[0].position.x=-2;men[1].position.x=2;
-function sitOn(i,n){const c=chairs[n],u=men[i].userData;u.goal.copy(c.position);u.seat=true;u.yaw=Math.atan2(-c.position.x,-c.position.z)}
+// 箱にめり込まないよう、少し前寄りに座る
+function sitOn(i,n){const c=chairs[n],u=men[i].userData;u.goal.copy(c.position).multiplyScalar(1-.3/6);u.seat=true;u.yaw=Math.atan2(-c.position.x,-c.position.z)}
 
 // 演出
 let fxMode='',fxWho=0,fxPos=new THREE.Vector3();
