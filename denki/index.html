@@ -12,6 +12,10 @@
 body:has(#always:checked) #tbl:has(tr){display:table;top:112px;font-size:13px}
 body:has(#always:checked) #tbl td,body:has(#always:checked) #tbl th{padding:3px 1px}
 body:has(#always:checked) #fx{padding-top:230px}
+#lobby{overflow:auto;place-content:safe center}
+#friends{margin:12px auto;padding:10px;border:2px solid #4de1ff;border-radius:10px;min-width:min(90vw,340px)}
+.pop{position:fixed;left:50%;top:20%;transform:translateX(-50%);width:min(92vw,400px);background:#14102a;border:4px solid #ffd21e;border-radius:14px;padding:16px;text-align:center;z-index:10}
+.pop p{margin-bottom:10px}
 </style>
 </head>
 <body>
@@ -24,12 +28,14 @@ body:has(#always:checked) #fx{padding-top:230px}
 <div><input id="name" maxlength="10" placeholder="名前"></div>
 <div><button id="make">部屋を作る</button><button id="cpu">CPUと練習</button></div>
 <div><input id="code" maxlength="5" placeholder="部屋コード"><button id="join">参加する</button></div>
+<div id="friends"></div>
 <p>12脚のイスから1脚に電流を仕掛け合う。セーフならイスの番号が得点になって、そのイスは撤去。ビリビリなら得点は0点に戻り、イスは残る。<br>40点先取か、相手が3回ビリビリで勝ち。8回まで、または残り1脚になったら得点の多い方が勝ち。</p>
 </div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="scene.js?v=3"></script>
 <script src="game.js?v=4"></script>
+<script src="friends.js?v=1"></script>
 <script>
 const sw=document.getElementById('always');
 try{sw.checked=localStorage.getItem('always')==='1'}catch(e){}
