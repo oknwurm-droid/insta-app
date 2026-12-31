@@ -2,45 +2,60 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>電気イス対決</title>
 <link href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&display=swap" rel="stylesheet">
 <link href="style.css" rel="stylesheet">
 <style>
-.sw{display:block;margin-top:6px;background:#000c;border:2px solid #ffd21e;border-radius:20px;padding:6px 10px;font-size:13px;pointer-events:auto;cursor:pointer;text-align:center}
+.sw{display:block;margin-top:4px;background:#000c;border:2px solid #ffd21e;border-radius:20px;padding:4px 8px;font-size:12px;pointer-events:auto;cursor:pointer;text-align:center;white-space:nowrap}
 .sw input{margin:0 4px 0 0;vertical-align:middle;accent-color:#ffd21e}
-body:has(#always:checked) #tbl:has(tr){display:table;top:112px;font-size:13px}
-body:has(#always:checked) #tbl td,body:has(#always:checked) #tbl th{padding:3px 1px}
-body:has(#always:checked) #fx{padding-top:230px}
-.pop{position:fixed;left:50%;top:20%;transform:translateX(-50%);width:min(92vw,400px);background:#14102a;border:4px solid #ffd21e;border-radius:14px;padding:16px;text-align:center;z-index:10}
+/* スマホの縦長比率。PCでは中央にスマホ形で表示 */
+html{background:#000}
+body{position:relative;width:min(100vw,calc(100vh * 9 / 19));width:min(100vw,calc(100dvh * 9 / 19));height:100vh;height:100dvh;margin:0 auto;transform:translateZ(0);overflow:hidden}
+@media (max-aspect-ratio:3/4){body{width:100vw}}
+#hud{padding:calc(6px + env(safe-area-inset-top,0px)) 6px 0;gap:4px}
+.p{min-width:0;width:31%;padding:3px 6px;font-size:12px;overflow:hidden;white-space:nowrap}
+.p b{font-size:22px}
+#mid{font-size:14px}
+#panel{padding:8px 8px calc(8px + env(safe-area-inset-bottom,0px))}
+#msg{font-size:14px;margin-bottom:6px}
+#btns{display:flex;flex-wrap:wrap;justify-content:center;gap:6px}
+#btns button{margin:0;min-width:50px;min-height:44px;padding:8px 10px}
+body>button{width:92%!important;height:120px!important;font-size:34px!important}
+#tbl{width:98%;font-size:11px}
+#fx{padding-top:30%}
+#fx b{font-size:52px}
+#fx span{font-size:20px;padding:0 8px}
+#fx.end b{font-size:34px}
+body:has(#always:checked) #tbl:has(tr){display:table;top:104px}
+body:has(#always:checked) #tbl td,body:has(#always:checked) #tbl th{padding:2px 1px}
+body:has(#always:checked) #fx{padding-top:210px}
+.pop{position:fixed;left:50%;top:20%;transform:translateX(-50%);width:92%;background:#14102a;border:4px solid #ffd21e;border-radius:14px;padding:16px;text-align:center;z-index:10}
 .pop p{margin-bottom:10px}
-
-/* ホーム画面 */
-#lobby{display:block;overflow:auto;background:#14102a;text-align:left;padding:24px 16px}
-.wrap{max-width:860px;margin:0 auto}
-#lobby h1{font-size:clamp(34px,6vw,56px);text-align:center;margin-bottom:12px}
-.user{text-align:center;margin-bottom:20px}
+/* ホーム画面（1列） */
+#lobby{display:block;overflow:auto;background:#14102a;text-align:left;padding:calc(20px + env(safe-area-inset-top,0px)) 12px 20px}
+#lobby h1{font-size:34px;text-align:center;margin-bottom:10px}
+.user{text-align:center;margin-bottom:14px}
 #who button{font-size:13px;padding:4px 10px;margin-left:8px}
-.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:16px;align-items:start}
-.card{background:#231c45;border-radius:16px;padding:20px}
-.card h2,#friends h3{font-size:20px;color:#ffd21e;margin-bottom:12px}
-#lobby input{background:#fff;color:#14102a;min-width:0;flex:1;margin:0}
-#lobby button{margin:0}
-#make{width:100%;font-size:20px;padding:16px}
-.hint{font-size:13px;color:#c9c3e6;margin:8px 0 18px}
-.line{display:flex;gap:8px;margin-bottom:18px}
+.card{background:#231c45;border-radius:16px;padding:16px;margin-bottom:12px}
+.card h2,#friends h3{font-size:18px;color:#ffd21e;margin-bottom:10px}
+#lobby input{background:#fff;color:#14102a;min-width:0;flex:1;margin:0;font-size:16px}
+#lobby button{margin:0;min-height:44px}
+#make{width:100%;font-size:20px}
+.hint{font-size:12px;color:#c9c3e6;margin:8px 0 14px}
+.line{display:flex;gap:8px;margin-bottom:14px}
 #lobby #cpu{width:100%;background:none;color:#fff;border:2px solid #6b5fa8}
 #friends{display:flex;flex-direction:column;gap:8px}
-#friends h3{margin:0 0 4px;order:0}
-#friends>div{order:1;display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:8px;background:#14102a;border-radius:10px;padding:10px 12px;font-weight:bold}
-#friends>div>button:first-of-type{margin-left:auto}
+#friends h3{margin:0;order:0}
+#friends>div{order:1;display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:8px;background:#14102a;border-radius:10px;padding:10px;font-weight:bold}
+#friends>div>button:first-of-type{margin-left:auto!important}
 #friends>div:not(:has(input))>button:last-of-type{background:none;color:#c9c3e6;border:1px solid #6b5fa8;font-weight:normal;font-size:13px}
-#friends:not(:has(>div:not(:has(input))))::after{content:'まだフレンドはいません。下でIDを入力して追加できます';order:1;font-size:13px;color:#c9c3e6;background:#14102a;border-radius:10px;padding:14px}
-#friends>div:has(input){order:2;background:none;padding:12px 0 0;border-top:1px solid #6b5fa8;border-radius:0}
-#friends>p{order:3;font-size:14px;color:#ffd21e}
+#friends:not(:has(>div:not(:has(input))))::after{content:'まだフレンドはいません。下でIDを入力して追加できます';order:1;font-size:13px;color:#c9c3e6;background:#14102a;border-radius:10px;padding:12px}
+#friends>div:has(input){order:2;background:none;padding:10px 0 0;border-top:1px solid #6b5fa8;border-radius:0;flex-wrap:nowrap}
+#friends>p{order:3;font-size:13px;color:#ffd21e}
 #friends>p:first-of-type{order:4;color:#fff}
-#friends>button{order:5;align-self:flex-start;font-size:13px;padding:6px 12px}
-#lobby details{margin-top:16px;background:#231c45;border-radius:16px;padding:14px 20px;line-height:1.8;font-size:14px}
+#friends>button{order:5;align-self:flex-start;font-size:13px}
+#lobby details{background:#231c45;border-radius:16px;padding:14px 16px;line-height:1.8;font-size:13px}
 #lobby summary{cursor:pointer;font-weight:bold}
 </style>
 </head>
@@ -49,10 +64,9 @@ body:has(#always:checked) #fx{padding-top:230px}
 <div id="fx" class="big"></div>
 <table id="tbl" hidden></table>
 <div id="panel"><div id="msg"></div><div id="btns"></div></div>
-<div id="lobby"><div class="wrap">
+<div id="lobby">
 <h1 class="big">電気イス対決</h1>
 <div class="user"><input id="name" maxlength="10" placeholder="名前"></div>
-<div class="cols">
 <section class="card">
 <h2>対戦する</h2>
 <button id="make">部屋を作る</button>
@@ -61,7 +75,6 @@ body:has(#always:checked) #fx{padding-top:230px}
 <button id="cpu">1人で練習（CPU戦）</button>
 </section>
 <section class="card"><div id="friends"></div></section>
-</div>
 <details><summary>ルールを見る</summary>
 12脚のイスの1脚に、相手が電流を仕掛けます。<br>
 セーフならイスの番号が得点になり、そのイスは撤去されます。<br>
@@ -69,16 +82,29 @@ body:has(#always:checked) #fx{padding-top:230px}
 40点に先に届くか、相手が3回ビリビリを受けたら勝ちです。<br>
 8回まで、または残り1脚になったら、得点の多い方が勝ちです。
 </details>
-</div></div>
+</div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-<script src="scene.js?v=3"></script>
+<script src="scene.js?v=5"></script>
 <script src="game.js?v=4"></script>
 <script src="friends.js?v=2"></script>
 <script>
 const sw=document.getElementById('always');
 try{sw.checked=localStorage.getItem('always')==='1'}catch(e){}
 sw.onchange=()=>{try{localStorage.setItem('always',sw.checked?'1':'0')}catch(e){}};
+// 3Dを縦長の画面枠に合わせる
+function fit(){
+ const w=document.body.clientWidth,h=document.body.clientHeight;
+ R.setSize(w,h);cam.aspect=w/h;cam.fov=75;cam.zoom=.82;
+ cam.setViewOffset(w,h,0,h*.04,w,h);cam.updateProjectionMatrix();
+}
+onresize=fit;fit();
+R.domElement.onclick=e=>{
+ const r=R.domElement.getBoundingClientRect();
+ ray.setFromCamera({x:(e.clientX-r.left)/r.width*2-1,y:1-(e.clientY-r.top)/r.height*2},cam);
+ const hit=ray.intersectObjects(chairs.filter(c=>c&&c.visible),true)[0];
+ if(hit&&hit.object.userData.chair)choose(hit.object.userData.chair);
+};
 </script>
 </body>
 </html>
